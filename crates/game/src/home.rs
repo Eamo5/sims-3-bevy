@@ -112,7 +112,7 @@ mod lot_picker_tests {
             name: "Test town".into(),
             data: Arc::new(crate::loading::WorldInfo {
                 heightmap: Heightmap { width: 2, height: 2, scale: 1.0, data: vec![0; 4] },
-                lots: vec![LotInfo { id: 1, internal_name: "res_test".into(), corner: [0.0; 3], rotation: 0.0, width: 10, depth: 10, string_keys: vec![] }],
+                lots: vec![LotInfo { id: 1, internal_name: "res_test".into(), corner: [0.0; 3], rotation: 0.0, width: 10, depth: 10, lot_type: None, string_keys: vec![] }],
                 lot_names: vec![],
                 sea_level: 0.0,
                 buildings: default(),

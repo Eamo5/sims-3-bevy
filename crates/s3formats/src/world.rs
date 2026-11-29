@@ -65,6 +65,8 @@ pub struct LotInfo {
     pub rotation: f32,
     pub width: u32,
     pub depth: u32,
+    /// Authored lot type: 0 is residential, 1 is community, 2 is tutorial.
+    pub lot_type: Option<u32>,
     /// STBL key strings found in the record, e.g. "World/SV/HouseName:Goth".
     pub string_keys: Vec<String>,
 }
@@ -72,14 +74,17 @@ pub struct LotInfo {
 impl LotInfo {
     pub fn parse(id: u64, d: &[u8]) -> R<Self> {
         let mut r = Reader::new(d);
-        let _ver = r.u16()?;
+        let version = r.u16()?;
         r.skip(24)?;
         let internal_name = r.utf16_u32()?;
-        r.skip(8)?;
+        if version >= 32 {
+            r.skip(8)?;
+        }
         let corner = r.vec3()?;
         let rotation = r.f32()?;
         let width = r.u32()?;
         let depth = r.u32()?;
+        let lot_type = read_lot_type(Reader::at(d, r.pos)).ok();
         // Scan the remainder for length-prefixed UTF-16 "World/..." keys.
         let mut string_keys = Vec::new();
         let mut p = r.pos;
@@ -95,10 +100,15 @@ impl LotInfo {
             }
             p += 1;
         }
-        Ok(Self { id, internal_name, corner, rotation, width, depth, string_keys })
+        Ok(Self { id, internal_name, corner, rotation, width, depth, lot_type, string_keys })
     }
 
     pub fn is_residential(&self) -> bool {
+        match self.lot_type {
+            Some(0) => return true,
+            Some(1 | 2) => return false,
+            _ => {}
+        }
         let name = self.internal_name.to_ascii_lowercase();
         self.string_keys.iter().any(|k| k.contains("HouseName"))
             || name.contains("empty")
@@ -116,6 +126,65 @@ impl LotInfo {
 
     pub fn address_key(&self) -> Option<&str> {
         self.string_keys.iter().find(|k| k.contains("LotAddress")).map(|s| s.as_str())
+    }
+}
+
+fn read_lot_type(mut r: Reader<'_>) -> R<u32> {
+    // Six building fields, then three length-prefixed localization keys.
+    r.skip(24)?;
+    for _ in 0..3 {
+        r.utf16_u32()?;
+    }
+    r.u32()
+}
+
+#[cfg(test)]
+mod lot_tests {
+    use super::*;
+
+    fn lot_record(version: u16, name: &str, lot_type: u32) -> Vec<u8> {
+        fn write_string(record: &mut Vec<u8>, text: &str) {
+            let chars: Vec<_> = text.encode_utf16().collect();
+            record.extend((chars.len() as u32).to_le_bytes());
+            record.extend(chars.into_iter().flat_map(u16::to_le_bytes));
+        }
+
+        let mut record = Vec::from(version.to_le_bytes());
+        record.extend([0; 24]);
+        write_string(&mut record, name);
+        if version >= 32 {
+            record.extend([0; 8]);
+        }
+        record.extend([0; 16]);
+        record.extend(30u32.to_le_bytes());
+        record.extend(40u32.to_le_bytes());
+        record.extend([0; 24]);
+        write_string(&mut record, "World/Example/LotName:123");
+        write_string(&mut record, "");
+        write_string(&mut record, "");
+        record.extend(lot_type.to_le_bytes());
+        record
+    }
+
+    #[test]
+    fn authored_lot_type_takes_precedence_over_names() {
+        let home = LotInfo::parse(1, &lot_record(45, "11_Starter", 0)).unwrap();
+        assert!(home.is_residential());
+        let park = LotInfo::parse(2, &lot_record(32, "350OakGroveBLFEmpty", 1)).unwrap();
+        assert!(!park.is_residential());
+        assert_eq!(park.name_key(), Some("World/Example/LotName:123"));
+    }
+
+    #[test]
+    fn parses_older_records_and_keeps_the_name_fallback() {
+        let mut record = lot_record(31, "res_starter", 2);
+        let tutorial = LotInfo::parse(1, &record).unwrap();
+        assert_eq!((tutorial.width, tutorial.depth), (30, 40));
+        assert!(!tutorial.is_residential());
+        record.truncate(record.len() - 4);
+        let home = LotInfo::parse(1, &record).unwrap();
+        assert_eq!(home.lot_type, None);
+        assert!(home.is_residential());
     }
 }
 

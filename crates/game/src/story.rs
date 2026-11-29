@@ -552,7 +552,7 @@ mod lot_type_tests {
     use super::*;
 
     fn lot(name: &str, keys: &[&str]) -> s3bake::LotInfo {
-        s3bake::LotInfo { id: 1, internal_name: name.into(), corner: [0.0; 3], rotation: 0.0, width: 30, depth: 40, string_keys: keys.iter().map(|k| k.to_string()).collect() }
+        s3bake::LotInfo { id: 1, internal_name: name.into(), corner: [0.0; 3], rotation: 0.0, width: 30, depth: 40, lot_type: None, string_keys: keys.iter().map(|k| k.to_string()).collect() }
     }
 
     #[test]
