@@ -156,7 +156,7 @@ fn play_flow(
     (pending, moving): (Option<Res<PendingHousehold>>, Option<Res<Moving>>),
     (town, story, dormant, household): (Option<Res<crate::premade::TownPremades>>, Res<crate::story::TownStory>, Res<crate::household::Dormant>, Option<Res<crate::interact::Household>>),
     (clicks, cells, plain): (Query<(Entity, &Interaction), Changed<Interaction>>, Query<(&Interaction, &HomeCell), Changed<Interaction>>, Query<Entity, With<crate::home::LotChooserPanel>>),
-    (mut cam, cameras, windows, over_ui): (Query<&mut crate::camera::SimsCamera>, Query<(&Camera, &GlobalTransform), With<Camera3d>>, Query<&Window, With<bevy::window::PrimaryWindow>>, Query<&Interaction>),
+    (mut cam, cameras, windows, over_ui): (Query<&mut crate::camera::SimsCamera>, Query<(&Camera, &GlobalTransform), With<crate::camera::SimsCamera>>, Query<&Window, With<bevy::window::PrimaryWindow>>, Query<&Interaction>),
     (mouse, wheel): (Res<ButtonInput<MouseButton>>, Res<bevy::input::mouse::AccumulatedMouseScroll>),
     (mut chosen, mut options, settings, mut notes, mut app): (ResMut<crate::home::ChosenLot>, ResMut<crate::options::OptionsPanel>, Res<crate::options::Settings>, ResMut<crate::interact::Notifications>, ResMut<NextState<crate::AppState>>),
     mut buttons: Query<&mut UiButton>,
@@ -197,9 +197,7 @@ fn play_flow(
         && f.dialog.is_none()
         && mouse.just_pressed(MouseButton::Left)
         && !ui_hovered
-        && let (Ok((camera, cam_tf)), Ok(window)) = (cameras.single(), windows.single())
-        && let Some(p) = window.cursor_position().and_then(|c| camera.viewport_to_world(cam_tf, c).ok()).and_then(|ray| crate::hud::ground_hit(ray, &world))
-        && let Some(l) = crate::rabbitholes::lot_at(&world.data.lots, p)
+        && let Some(l) = crate::home::lot_under_cursor(&cameras, &windows, &world)
     {
         if f.lots.contains(&l) {
             pick = Some(l);

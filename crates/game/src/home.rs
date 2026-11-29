@@ -1,6 +1,7 @@
 //! Creating a household, choosing a lot in the world and moving in.
 
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 use rand::Rng;
 use s3formats::world::LotInfo;
 use s3bake::Key;
@@ -81,6 +82,64 @@ pub use crate::cas::CasAction;
 pub fn lot_center(lot: &LotInfo) -> Vec3 {
     let rot = Quat::from_rotation_y(lot.rotation);
     Vec3::from(lot.corner) + rot * Vec3::new(lot.width as f32 * 0.5, 0.0, lot.depth as f32 * 0.5)
+}
+
+/// Project the cursor through the town camera, independently of the portrait and thumbnail cameras.
+pub(crate) fn lot_under_cursor(
+    cameras: &Query<(&Camera, &GlobalTransform), With<SimsCamera>>,
+    windows: &Query<&Window, With<PrimaryWindow>>,
+    world: &CurrentWorld,
+) -> Option<usize> {
+    let (camera, transform) = cameras.single().ok()?;
+    let cursor = windows.single().ok()?.cursor_position()?;
+    let ray = camera.viewport_to_world(transform, cursor).ok()?;
+    let point = crate::hud::ground_hit(ray, world)?;
+    crate::rabbitholes::lot_at(&world.data.lots, point)
+}
+
+#[cfg(test)]
+mod lot_picker_tests {
+    use super::*;
+    use bevy::camera::RenderTargetInfo;
+    use bevy::ecs::system::RunSystemOnce;
+    use s3formats::world::Heightmap;
+    use std::sync::Arc;
+
+    #[test]
+    fn picks_a_lot_when_studio_cameras_exist() {
+        let mut ecs = World::new();
+        ecs.insert_resource(CurrentWorld {
+            name: "Test town".into(),
+            data: Arc::new(crate::loading::WorldInfo {
+                heightmap: Heightmap { width: 2, height: 2, scale: 1.0, data: vec![0; 4] },
+                lots: vec![LotInfo { id: 1, internal_name: "res_test".into(), corner: [0.0; 3], rotation: 0.0, width: 10, depth: 10, string_keys: vec![] }],
+                lot_names: vec![],
+                sea_level: 0.0,
+                buildings: default(),
+                road_curves: vec![],
+                road_intersections: vec![],
+                ponds: vec![],
+            }),
+        });
+        let mut window = Window { resolution: bevy::window::WindowResolution::new(800, 600), ..default() };
+        window.set_cursor_position(Some(Vec2::new(400.0, 300.0)));
+        ecs.spawn((window, PrimaryWindow));
+
+        let focus = Vec3::new(5.0, 0.0, 5.0);
+        let transform = Transform::from_xyz(5.0, 20.0, 15.0).looking_at(focus, Vec3::Y);
+        let mut camera = Camera::default();
+        camera.computed.target_info = Some(RenderTargetInfo { physical_size: UVec2::new(800, 600), scale_factor: 1.0 });
+        camera.computed.clip_from_view = Mat4::perspective_infinite_reverse_rh(0.8, 800.0 / 600.0, 0.1);
+        ecs.spawn((Camera3d::default(), camera, GlobalTransform::from(transform), SimsCamera::new(focus)));
+        ecs.spawn((Camera3d::default(), Camera { is_active: false, ..default() }));
+
+        let picked = ecs.run_system_once(
+            |cameras: Query<(&Camera, &GlobalTransform), With<SimsCamera>>,
+             windows: Query<&Window, With<PrimaryWindow>>,
+             world: Res<CurrentWorld>| lot_under_cursor(&cameras, &windows, &world),
+        ).unwrap();
+        assert_eq!(picked, Some(0));
+    }
 }
 
 #[derive(Component)]
