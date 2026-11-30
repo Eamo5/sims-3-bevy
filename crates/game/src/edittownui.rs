@@ -180,7 +180,7 @@ fn edit_town_ui(
     ),
     (mut cam, cameras, windows, over_ui, hovered): (
         Query<&mut crate::camera::SimsCamera>,
-        Query<(&Camera, &GlobalTransform), With<Camera3d>>,
+        Query<(&Camera, &GlobalTransform), With<crate::camera::SimsCamera>>,
         Query<&Window, With<bevy::window::PrimaryWindow>>,
         Res<crate::hud::PointerOverUi>,
         Query<&Interaction>,
@@ -285,14 +285,15 @@ fn edit_town_ui(
     if mouse.just_pressed(MouseButton::Right) && g.tool != Tool::Select {
         g.tool = Tool::Select;
     }
-    let clicked = || {
-        let (Ok((camera, cam_tf)), Ok(window)) = (cameras.single(), windows.single()) else { return None };
-        let p = window.cursor_position().and_then(|c| camera.viewport_to_world(cam_tf, c).ok()).and_then(|ray| crate::hud::ground_hit(ray, &world))?;
-        crate::rabbitholes::lot_at(&world.data.lots, p)
-    };
     let test_lot = g.test_lot.take();
     if g.dialog.is_none()
-        && let Some(l) = test_lot.or_else(|| if mouse.just_pressed(MouseButton::Left) && !over_ui.0 { clicked() } else { None })
+        && let Some(l) = test_lot.or_else(|| {
+            if mouse.just_pressed(MouseButton::Left) && !over_ui.0 {
+                crate::home::lot_under_cursor(&cameras, &windows, &world)
+            } else {
+                None
+            }
+        })
     {
         let lot = &world.data.lots[l];
         let house = world.data.buildings.get(&l).filter(|b| b.is_house());

@@ -889,7 +889,7 @@ mod birth_tests {
         assert_eq!(birth_bonus(2, 1, true, false), 20.0);
         assert_eq!(birth_bonus(0, 0, false, true), HOSPITAL_MOOD_BONUS);
         // (Offered at the hospital only to the pregnant who can pay.)
-        let lot = |n: &str| s3bake::LotInfo { id: 1, internal_name: n.into(), corner: [0.0; 3], rotation: 0.0, width: 30, depth: 30, string_keys: Vec::new() };
+        let lot = |n: &str| s3bake::LotInfo { id: 1, internal_name: n.into(), corner: [0.0; 3], rotation: 0.0, width: 30, depth: 30, lot_type: None, string_keys: Vec::new() };
         assert_eq!(hospital_options(&lot("Com_Hospital"), 3, true, 500).len(), 1);
         assert!(hospital_options(&lot("Com_Hospital"), 3, false, 500).is_empty());
         assert!(hospital_options(&lot("Com_Hospital"), 3, true, 150).is_empty());

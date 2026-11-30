@@ -513,7 +513,7 @@ mod tests {
 
     #[test]
     fn the_science_lab_takes_insects_with_thanks_by_their_rarity() {
-        let lab = s3formats::world::LotInfo { id: 0, internal_name: "Com_ScienceLab".into(), corner: [0.0; 3], rotation: 0.0, width: 20, depth: 20, string_keys: Vec::new() };
+        let lab = s3formats::world::LotInfo { id: 0, internal_name: "Com_ScienceLab".into(), corner: [0.0; 3], rotation: 0.0, width: 20, depth: 20, lot_type: None, string_keys: Vec::new() };
         let options: Vec<String> = lot_options(&lab, 2, 3.0, Age::Child).into_iter().map(|o| o.0).collect();
         assert!(options.contains(&"Donate Insects to Science".to_string()), "{options:?}");
         assert_eq!(donation_thanks("Rare"), "What a remarkable set of specimens!");
@@ -523,7 +523,7 @@ mod tests {
 
     #[test]
     fn venues_open_as_the_games_do() {
-        let lot = |n: &str| s3formats::world::LotInfo { id: 0, internal_name: n.into(), corner: [0.0; 3], rotation: 0.0, width: 20, depth: 20, string_keys: Vec::new() };
+        let lot = |n: &str| s3formats::world::LotInfo { id: 0, internal_name: n.into(), corner: [0.0; 3], rotation: 0.0, width: 20, depth: 20, lot_type: None, string_keys: Vec::new() };
         let adult = Age::Adult;
         let theatre = lot("Com_Theater_36x20");
         // (A Monday evening: the movie, and the visit; Monday morning only the visit.)

@@ -147,7 +147,7 @@ mod tests {
         assert_eq!(who.iter().map(|w| w.0).collect::<Vec<_>>(), [a, k], "not a grown child");
         assert!(renamable((a, &mom), 20.0, &[77], people.iter().copied()).is_empty(), "closed at night");
         assert!(renamable((k, &kid), 10.0, &[], people.iter().copied()).is_empty(), "not for children");
-        let hall = s3bake::LotInfo { id: 1, internal_name: "Com_CityHall".into(), corner: [0.0; 3], rotation: 0.0, width: 30, depth: 30, string_keys: Vec::new() };
+        let hall = s3bake::LotInfo { id: 1, internal_name: "Com_CityHall".into(), corner: [0.0; 3], rotation: 0.0, width: 30, depth: 30, lot_type: None, string_keys: Vec::new() };
         let (label, list) = menu(&hall, 4, &who).unwrap();
         assert_eq!((label.as_str(), list.len()), (CHANGE_NAME, 2));
     }

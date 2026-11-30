@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn classes_are_had_where_and_when_the_game_has_them() {
-        let lot = |n: &str| s3formats::world::LotInfo { id: 0, internal_name: n.into(), corner: [0.0; 3], rotation: 0.0, width: 20, depth: 20, string_keys: Vec::new() };
+        let lot = |n: &str| s3formats::world::LotInfo { id: 0, internal_name: n.into(), corner: [0.0; 3], rotation: 0.0, width: 20, depth: 20, lot_type: None, string_keys: Vec::new() };
         let adult = crate::sim::Age::Adult;
         // (The science lab: gardening and logic; in class hours only; once.)
         let at_lab = lot_classes(&lot("Com_Science_40x24"), 10.0, 0, adult, None, None);
