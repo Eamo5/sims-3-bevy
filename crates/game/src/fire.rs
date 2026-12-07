@@ -413,11 +413,11 @@ fn panic(
     clock: Res<GameClock>,
     fires: Query<&Transform, With<Fire>>,
     mut sims: Query<
-        (Entity, &Transform, &mut ActionQueue, &Sim, Has<Panicking>, Has<OnFire>, Option<&Doused>),
+        (Entity, &Transform, &mut ActionQueue, &Sim, Has<Panicking>, Has<OnFire>, Option<&Doused>, Has<crate::firewatch::WatchingFire>),
         (Without<Firefighter>, Without<crate::death::Dying>, Without<crate::interact::AtWork>, Without<crate::rabbitholes::AtRabbitHole>),
     >,
 ) {
-    for (e, tf, mut q, sim, panicking, burning, doused) in &mut sims {
+    for (e, tf, mut q, sim, panicking, burning, doused, watching) in &mut sims {
         // (Babies and toddlers don't catch fire or panic: they've no animations for it.)
         if sim.age.is_little() {
             continue;
@@ -452,6 +452,10 @@ fn panic(
         }
         // (Out cold already.)
         if crate::traitacts::fainting(&q) {
+            continue;
+        }
+        // (Come to watch it: they keep their distance, irewatch.)
+        if watching && !panicking {
             continue;
         }
         if nearest < PANIC_RANGE && !panicking {
@@ -591,7 +595,8 @@ fn call_firefighters(
         dept.unreported_since = None;
         return;
     }
-    if dept.called.is_some() {
+    // (NO_FIRE_DEPT=1, tests: no one comes.)
+    if dept.called.is_some() || std::env::var_os("NO_FIRE_DEPT").is_some() {
         return;
     }
     let since = *dept.unreported_since.get_or_insert(clock.minutes);

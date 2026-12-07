@@ -1996,7 +1996,13 @@ installation is unreachable.
   a panic (the game's on-fire run) between bouts of flailing: they may stop, drop and roll, or die
   (the Grim Reaper comes). A smoke alarm calls the fire department at once (otherwise someone
   phones a little later), and a firefighter in uniform arrives by fire truck to put out each
-  fire with the extinguisher.
+  fire with the extinguisher. Once five are burning (the game's `kNumberOfFiresForWatchFire`,
+  tuned), the town comes to watch (`FireSource.WatchFire`: anyone within sixty metres, once
+  each): a fire out of doors from six metres off, facing it; one in the house from outside the
+  front door, or by the mailbox when the door's too near the flames (`RouteToFrontDoorOrMailbox`),
+  with the game's watching animations, a child's their own, till it's out. The household's own
+  panic instead, and the Daredevils and the Brave don't stand about (`WATCH_FIRES=<n>`,
+  `FIRE_WATCH_CAM=1`, `NO_FIRE_DEPT=1`, tests).
 - **Ghosts**: the household's dead rise from their tombstones in the small hours, see-through
   and tinted by how they died (pale blue for old age, ember-orange for fire), float about the
   lot with the game's ghost animations and give the living a fright (Scared). The living can
