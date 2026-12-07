@@ -343,6 +343,8 @@ pub enum ObjectKind {
     SlippySlide,
     /// A horse's box stall (the Pets pack's): eaten and napped in, cleaned out with a pitchfork.
     BoxStall,
+    /// A fountain (the game's `Fountain`s, not the jets set in a built one): viewed.
+    Fountain,
     Other,
 }
 
@@ -353,6 +355,8 @@ impl ObjectKind {
         let has = |k: &str| s.contains(k);
         if has("crib") {
             Self::Crib
+        } else if has("objects.environment.fountain") && !has("fountainjet") {
+            Self::Fountain
         } else if has("objects.pets.petbowl") {
             Self::PetBowl
         } else if has("objects.pets.litterbox") {
@@ -683,7 +687,7 @@ impl ObjectKind {
             Self::Washer | Self::Dryer | Self::Clothesline => "Appliances",
             Self::Hamper => "Misc",
             Self::Dishwasher => "Appliances",
-            Self::FishBowl => "Decor",
+            Self::FishBowl | Self::Fountain => "Decor",
             Self::BedDouble | Self::BedSingle => "Beds",
             Self::Toilet | Self::Shower | Self::Bathtub | Self::ShowerTub | Self::Sink => "Plumbing",
             Self::Sofa | Self::Chair | Self::Stool => "Seating",
@@ -844,6 +848,8 @@ impl GameObject {
         let ahead = match self.kind {
             ObjectKind::PoolLadder | ObjectKind::DivingBoard => -(self.half.y + 0.45),
             ObjectKind::Art => self.half.y + 2.0,
+            // (A fountain from a metre and a half off its rim, as its `MinDistanceToView` has it.)
+            ObjectKind::Fountain => self.half.x.max(self.half.y) + 1.5,
             _ => self.half.y + 0.45,
         };
         // (A chess game's watched from beside the table, its players' chairs before and behind
@@ -870,6 +876,11 @@ impl GameObject {
             ObjectKind::PicnicTable => return Self::picnic_places(tf)[1..].iter().map(|p| p.0).collect(),
             ObjectKind::Chess => vec![Vec2::new(c.x - h.x - 0.8, c.y), Vec2::new(c.x + h.x + 0.7, c.y + h.y + 0.5), Vec2::new(c.x - h.x - 0.7, c.y - h.y - 0.5)],
             ObjectKind::BedSingle | ObjectKind::BedDouble => Self::bed_sides(self.center, self.half).to_vec(),
+            // (A fountain looked at from all round it, a metre and a half off its rim.)
+            ObjectKind::Fountain => {
+                let r = h.x.max(h.y) + 1.5;
+                (0..8).map(|i| c + Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4) * r).collect()
+            }
             // (Art from wherever it can be seen, two or three metres off: a sculpture in a flower
             // bed from its sides or behind; in a narrow room, nearer.)
             ObjectKind::Art => vec![
@@ -2206,6 +2217,9 @@ static ART: [InteractionDef; 2] = [
     InteractionDef { special: Special::ViewArt, ..def("View", 10.0, [0.0, 0.0, 0.0, 0.0, 0.0, 70.0], Pose::Use) },
     InteractionDef { autonomous: false, special: Special::ScanArt, ..def("Scan Art", 10.0, N, Pose::Use) },
 ];
+/// A fountain: looked at (the game's `ViewObjects`: Fun 5, from four or five metres off, the
+/// watcher's own reaction to it).
+static FOUNTAIN: [InteractionDef; 1] = [InteractionDef { special: Special::ViewArt, ..def("View", 10.0, [0.0, 0.0, 0.0, 0.0, 0.0, 30.0], Pose::Use) }];
 /// (A plate of whatever's programmed, as the replicator's: the screen tapped, a wait, and out.)
 static FOOD_SYNTHESIZER: [InteractionDef; 1] =
     [InteractionDef { special: Special::ReplicateFood, ..def("Synthesize Food", 4.0, [4500.0, 0.0, 0.0, 0.0, 0.0, 2.0], Pose::Use) }];
@@ -2408,6 +2422,17 @@ fn art_taste(sim: &crate::sim::Sim, price: i32, roll: f32) -> &'static str {
 
 /// A Sim's own roll for a thing (0 to 1), the same each time it's asked: what they make of a
 /// piece of art doesn't change between looking and reacting.
+/// What a Sim makes of what they're looking at: art by its price and their taste; anything else
+/// (a fountain) one of the game's reactions to looking, theirs for it (`ViewObjects`' reaction,
+/// by the Sim and the object).
+fn view_taste(sim: &crate::sim::Sim, obj: &GameObject, roll: f32) -> &'static str {
+    if obj.kind == ObjectKind::Art {
+        art_taste(sim, obj.price, roll)
+    } else {
+        ["like", "love", "soso"][((roll * 3.0) as usize).min(2)]
+    }
+}
+
 fn taste_roll(sim: Entity, thing: Entity) -> f32 {
     let h = (sim.to_bits() ^ thing.to_bits().rotate_left(29)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     (h >> 40) as f32 / (1u64 << 24) as f32
@@ -3200,6 +3225,7 @@ pub fn interactions_for(kind: ObjectKind) -> &'static [InteractionDef] {
         ObjectKind::VendingCandy => &VENDING_CANDY,
         ObjectKind::VendingBoth => &VENDING_BOTH,
         ObjectKind::Art => &ART,
+        ObjectKind::Fountain => &FOUNTAIN,
         ObjectKind::Teleporter => &TELEPORTER,
         ObjectKind::BodySculptor => &BODY_SCULPTOR,
         ObjectKind::MoodletManager => &MOODLET_MANAGER,
@@ -4679,7 +4705,7 @@ pub(crate) fn run_actions(
                                     let toddler_toy = toddler_toy.or_else(|| (sim.age == Age::Toddler && d.special == Special::PlayBlocks).then(crate::blocks::toddler_clip));
                                     let clip = toddler_toy.or_else(|| interaction_clip(d.name, obj.kind)).or_else(|| seat_in.map(|_| crate::anim::ActionClip::new(None, crate::anim::SIT_LOOPS)));
                                     // (Art looked over, and then what they make of it.)
-                                    let clip = if d.special == Special::ViewArt { Some(view_clip(sim, art_taste(sim, obj.price, taste_roll(me, *target)))) } else { clip };
+                                    let clip = if d.special == Special::ViewArt { Some(view_clip(sim, view_taste(sim, obj, taste_roll(me, *target)))) } else { clip };
                                     // (Down the slippy slide: one of the game's runs, or a fall one time in five.)
                                     let clip = if d.special == Special::SlippySlide {
                                         let fell = rand::random::<f32>() < SLIDE_FALL_CHANCE;
@@ -5528,7 +5554,7 @@ pub(crate) fn run_actions(
                                     let ending = if far_side && matches!(d.special, Special::WooHoo | Special::TryForBaby) {
                                         Some(woohoo_clip(true))
                                     } else if d.special == Special::ViewArt {
-                                        Some(view_clip(sim, art_taste(sim, obj.price, taste_roll(me, *target))))
+                                        Some(view_clip(sim, view_taste(sim, obj, taste_roll(me, *target))))
                                     } else {
                                         interaction_clip(d.name, obj.kind)
                                     };
@@ -7311,6 +7337,20 @@ mod maintenance_tests {
         assert_eq!(owner_for(a, ObjectKind::Sofa, nap, None, None), None);
         // One napping on it has both places.
         assert_eq!(owner_for(b, ObjectKind::Sofa, sit, Some(a), Some(Some(a))), Some(a));
+    }
+
+    #[test]
+    fn fountains_are_viewed_from_beyond_their_rims() {
+        for s in ["Sims3.Gameplay.Objects.Environment.FountainPlaza", "Sims3.Gameplay.Objects.Environment.FountainModern", "Sims3.Gameplay.Objects.Environment.FountainScience"] {
+            assert_eq!(ObjectKind::from_script(s, "Fountain"), ObjectKind::Fountain, "{s}");
+        }
+        assert_ne!(ObjectKind::from_script("Sims3.Gameplay.Objects.Environment.FountainJet", "fountainJetUpLg"), ObjectKind::Fountain, "jets aren't fountains");
+        assert_eq!(interactions_for(ObjectKind::Fountain)[0].special, Special::ViewArt);
+        let o = GameObject { kind: ObjectKind::Fountain, name: "Fountain".into(), objd: (0, 0, 0), price: 2150, center: Vec2::ZERO, half: Vec2::splat(2.0), height: 1.0, route: None };
+        let tf = Transform::IDENTITY;
+        assert!((o.use_point(&tf).length() - 3.5).abs() < 0.01, "a metre and a half off the rim: {}", o.use_point(&tf));
+        assert_eq!(o.other_approaches(&tf).len(), 8);
+        assert!(o.other_approaches(&tf).iter().all(|p| (p.length() - 3.5).abs() < 0.01));
     }
 
     #[test]

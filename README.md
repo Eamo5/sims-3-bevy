@@ -1825,7 +1825,10 @@ installation is unreachable.
   its nozzle is, not across its whole circle. Fountains and fountain jets are heard, their own
   loops louder the nearer the camera (a jet's by its instance name, as the game's
   `Sound(ObjectInstanceName)`; a fountain's running water by its style: the French, the Asian,
-  the lounge's, the science one's, the Aztec, the future's). The game's stings and interface
+  the lounge's, the science one's, the Aztec, the future's). A fountain can be *View*ed (the
+  game's `ViewObjects`: Fun, from a metre and a half off its rim, any side, as its
+  `MinDistanceToView` has it), the watcher looking it over and then liking it, loving it or
+  shrugging, theirs for that fountain (`--place fountain --use Fountain`, tests). The game's stings and interface
   sounds the scripts name (a pet's pregnancy and litter, the Equestrian Center's finishes, the
   holidays', the queue's click...) and Create a Sim's voice lines are baked with the rest.
   Machines are heard as their scripts start them: a washing machine or dryer running (its
