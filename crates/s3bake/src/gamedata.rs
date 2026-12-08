@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::bake::BakeRoot;
 use crate::pack::{PackReader, PackWriter, read_value, write_value};
 
-pub const GAMEDATA_VERSION: u32 = 189;
+pub const GAMEDATA_VERSION: u32 = 190;
 /// Interface images.
 pub const T_ICON: u32 = 0x2F7D0004;
 const T_XML: u32 = 0x0333406C;
@@ -523,6 +523,10 @@ pub struct OpportunityInfo {
     /// `interaction`.
     #[serde(default)]
     pub deliver: bool,
+    /// One of the game's own (`Special_RestoreGhost`): offered and done as this game's code for
+    /// it has it (`urns`), not the venue's generic task.
+    #[serde(default)]
+    pub special: String,
 }
 
 /// The Sims an opportunity can be done with, as this game picks them.
@@ -4929,6 +4933,25 @@ pub fn bake_gamedata(root: &BakeRoot, pkgs: &PackageSet, install_root: &std::pat
             // (Or a book from the boss, read and reported on at work.)
             let book = get(s, "Object") == "BookGeneral" && get(s, "EventListenerInfo1") == "kReadBook" && get(s, "CompletionEvent") == "kWentToWork";
             // (Or a venue's task, then a report on it at work.)
+            // (The science lab's ghost restoring, offered and done by its own code: `urns`.)
+            if g == "Special_RestoreGhost" {
+                let nm = names.get(g);
+                let key = |k: &str| nm.map(|f| get(f, k)).unwrap_or_default();
+                out.opportunities.push(OpportunityInfo {
+                    guid: g.clone(),
+                    name: opp_text(&key("OpportunityName")),
+                    desc: opp_text(&key("OpportunityDescription")),
+                    completion: opp_text("Special_RestoreGhostCompletion"),
+                    icon: get(s, "Icon"),
+                    rabbit_hole: get(s, "TargetData"),
+                    interaction: opp_text(&key("ProgressText")),
+                    minutes: 60.0,
+                    close: 24.0,
+                    special: "RestoreGhost".into(),
+                    ..Default::default()
+                });
+                continue;
+            }
             let then_work = get(s, "Target") == "RabbitHole"
                 && get(s, "EventListenerInfo1").starts_with("kVisitedRabbitHole")
                 && get(s, "EventListenerInfo2").is_empty()

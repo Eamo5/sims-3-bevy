@@ -154,7 +154,7 @@ pub struct Ghost {
 
 /// A ghost's body, to be made see-through in its colour.
 #[derive(Component)]
-struct Ghostly(Color);
+pub struct Ghostly(pub Color);
 
 /// A body part already made ghostly.
 #[derive(Component)]
@@ -163,7 +163,7 @@ struct Ghosted;
 /// The hours the dead walk.
 const NIGHT: std::ops::Range<f32> = 0.0..4.5;
 
-fn tint(cause: &str) -> Color {
+pub fn tint(cause: &str) -> Color {
     if cause.contains("fire") {
         Color::srgb(1.0, 0.55, 0.25)
     } else if cause.contains("electrocution") {

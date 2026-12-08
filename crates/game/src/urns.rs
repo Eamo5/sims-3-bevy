@@ -20,7 +20,7 @@ pub struct UrnsPlugin;
 impl Plugin for UrnsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Urns>()
-            .add_systems(Update, (laid_down, urn_test).run_if(in_state(PlayMode::Live)))
+            .add_systems(Update, (laid_down, urn_test, offer_restore, ghostly_members).run_if(in_state(PlayMode::Live)))
             .add_systems(OnExit(crate::AppState::InGame), |mut u: ResMut<Urns>| *u = Urns::default());
     }
 }
@@ -209,6 +209,7 @@ fn urn_test(
     graves: Query<(Entity, &Transform), With<crate::ghosts::Grave>>,
     inv: Query<&Inventory>,
     mut stage: Local<u8>,
+    mut offers: MessageWriter<crate::opportunities::OfferThis>,
 ) {
     let Ok(v) = std::env::var("URN_TEST") else { return };
     let t = time.elapsed_secs();
@@ -247,6 +248,25 @@ fn urn_test(
             });
             info!("urn test: putting the grave down again");
         }
+        // (`URN_TEST=restore`: the science lab's opportunity taken, and off to restore the ghost.)
+        1 if t > 14.0 && v == "restore" => {
+            *stage = 3;
+            commands.insert_resource(crate::opportunities::AutoAccept);
+            offers.write(crate::opportunities::OfferThis { sim: e, guid: RESTORE_GUID.to_string() });
+            info!("urn test: the science lab's opportunity offered");
+        }
+        3 if t > 17.0 => {
+            *stage = 4;
+            commands.remove_resource::<crate::opportunities::AutoAccept>();
+            let Some(id) = inv.get(e).ok().and_then(|i| i.0.iter().find_map(id_of)) else { return };
+            let Some(lot) = (0..world.data.lots.len()).find(|i| crate::opportunities::lot_types(&world.data, *i).contains(&"ScienceLab")) else {
+                warn!("urn test: no science lab");
+                return;
+            };
+            commands.entity(e).insert(RestoringGhost(id));
+            q.push_player(crate::interact::Action::new("Restore Ghost", crate::interact::ActionKind::Visit { lot, activity: RESTORE_TASK }, false));
+            info!("urn test: off to the science lab");
+        }
         1 if t > 14.0 && v == "mausoleum" => {
             *stage = 2;
             let Some(id) = inv.get(e).ok().and_then(|i| i.0.iter().find_map(id_of)) else { return };
@@ -259,6 +279,184 @@ fn urn_test(
             info!("urn test: off to the mausoleum");
         }
         _ => {}
+    }
+}
+
+// ---- Restoring a ghost at the science lab ----
+
+/// The game's own opportunity for it, and its words.
+pub const RESTORE_GUID: &str = "Special_RestoreGhost";
+pub const RESTORE: &str = "Restore Ghost...";
+const NEEDS_URN: &str = "You must have an urn of a restorable ghost in your inventory.";
+const CANNOT_AFFORD: &str = "You can't afford to restore a ghost!";
+/// What it costs once the opportunity's done (`kGhostRestorationCost`), how long it takes
+/// (`kInteractionLength`), and how well the living must like the dead to be offered it
+/// (`kMinRelationshipToRestoreGhost`).
+pub const RESTORE_COST: i64 = 3000;
+const RESTORE_MINUTES: f32 = 60.0;
+const MIN_LIKING: f32 = 50.0;
+/// The most a household holds.
+const HOUSEHOLD_MAX: usize = 8;
+
+/// A playable ghost: one of the household again, see-through in the colour of how they died.
+#[derive(Component, Clone, Debug)]
+pub struct PlayableGhost {
+    pub cause: String,
+}
+
+impl PlayableGhost {
+    pub fn new(cause: &str) -> Self {
+        Self { cause: cause.to_string() }
+    }
+}
+
+/// Playable ghosts' bodies made ghostly (`ghosts`).
+fn ghostly_members(mut commands: Commands, added: Query<(Entity, &PlayableGhost), Added<PlayableGhost>>) {
+    for (e, g) in &added {
+        commands.entity(e).try_insert(crate::ghosts::Ghostly(crate::ghosts::tint(&g.cause)));
+    }
+}
+
+/// Off to the science lab to restore whose ghost.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct RestoringGhost(pub u64);
+
+pub const RESTORE_TASK: usize = 993;
+pub static RESTORE_ACT: crate::rabbitholes::Activity = crate::rabbitholes::Activity {
+    name: "Restore Ghost",
+    minutes: RESTORE_MINUTES,
+    cost: 0,
+    per_hour: [-4.0, -4.0, -2.0, 0.0, 0.0, 0.0],
+    skill: None,
+    open: 0.0,
+    close: 24.0,
+};
+
+/// Whether the opportunity for it's on, or done already (then it costs).
+pub fn restore_state(opps: Option<&crate::opportunities::SimOpportunities>, data: &s3bake::GameDataBaked) -> (bool, bool) {
+    let active = opps.is_some_and(|o| o.active.iter().any(|a| data.opportunities.get(a.index).is_some_and(|x| x.guid == RESTORE_GUID)));
+    let done = opps.is_some_and(|o| o.done.iter().any(|g| g == RESTORE_GUID));
+    (active, done)
+}
+
+/// The science lab's "Restore Ghost..." (`ScienceLab.RestoreGhost`): once the opportunity's on or
+/// done, a ghost to restore for each urn they carry ("Restore Ghost of Bella Goth", its cost once
+/// done), greyed without one, or without the money.
+pub fn restore_menu(inv: Option<&Inventory>, urns: &Urns, active: bool, done: bool, funds: i64, household: usize) -> Vec<(String, Option<String>)> {
+    if !active && !done {
+        return Vec::new();
+    }
+    let carried: Vec<(u64, String)> = inv.into_iter().flat_map(|i| i.0.iter()).filter_map(|s| Some((id_of(s)?, s))).filter_map(|(id, _)| Some((id, full_name(urns.kept.get(&id)?)))).collect();
+    if carried.is_empty() {
+        return vec![(RESTORE.to_string(), Some(NEEDS_URN.to_string()))];
+    }
+    carried
+        .into_iter()
+        .map(|(_, name)| {
+            let label = if done { format!("Restore Ghost of {name} (§{RESTORE_COST})") } else { format!("Restore Ghost of {name}") };
+            let why = if household >= HOUSEHOLD_MAX {
+                Some("Your household is full.".to_string())
+            } else if done && funds < RESTORE_COST {
+                Some(CANNOT_AFFORD.to_string())
+            } else {
+                None
+            };
+            (label, why)
+        })
+        .collect()
+}
+
+/// Whose urn a menu entry's for.
+pub fn restore_choice(inv: Option<&Inventory>, urns: &Urns, label: &str) -> Option<u64> {
+    inv.into_iter().flat_map(|i| i.0.iter()).filter_map(id_of).find(|id| urns.kept.get(id).is_some_and(|g| label.starts_with(&format!("Restore Ghost of {}", full_name(g)))))
+}
+
+/// Back from the science lab: the ghost theirs again, one of the household; the opportunity
+/// done, or the fee paid (or billed).
+pub fn restored(w: &mut World, sim: Entity) {
+    let Some(RestoringGhost(id)) = w.get::<RestoringGhost>(sim).copied() else { return };
+    w.entity_mut(sim).remove::<RestoringGhost>();
+    let members = w.query_filtered::<(), With<crate::sim::HouseholdMember>>().iter(w).count();
+    if members >= HOUSEHOLD_MAX {
+        w.resource_mut::<crate::interact::Notifications>().push("You can't complete this opportunity because your household is currently full.");
+        return;
+    }
+    let Some(mut inv) = w.get_mut::<Inventory>(sim) else { return };
+    let Some(i) = inv.0.iter().position(|s| id_of(s) == Some(id)) else { return };
+    inv.take_one(i);
+    let Some(g) = w.resource_mut::<Urns>().kept.remove(&id) else { return };
+    // (The opportunity done, or the fee.)
+    let data = w.resource::<crate::icons::GameUi>().data.clone();
+    let (active, _) = restore_state(w.get::<crate::opportunities::SimOpportunities>(sim), &data);
+    let mut words = Vec::new();
+    if active {
+        if let Some(mut o) = w.get_mut::<crate::opportunities::SimOpportunities>(sim) {
+            o.active.retain(|a| data.opportunities.get(a.index).is_none_or(|x| x.guid != RESTORE_GUID));
+            o.done.push(RESTORE_GUID.to_string());
+        }
+        if let Some(o) = data.opportunities.iter().find(|o| o.guid == RESTORE_GUID) {
+            words.push(format!("Opportunity complete: {}. {}", o.name, o.completion.trim()));
+        }
+    } else if let Some(mut h) = w.get_resource_mut::<crate::interact::Household>() {
+        if h.funds >= RESTORE_COST {
+            h.funds -= RESTORE_COST;
+        } else {
+            words.push("You don't have enough money to pay for the restoration. Expect a hefty bill in the future!".to_string());
+        }
+    }
+    let at = w.get::<Transform>(sim).map_or(Vec3::ZERO, |t| t.translation + t.rotation * Vec3::new(1.0, 0.0, 0.5));
+    let mut ghost = crate::save::SaveGame::sim(&g.sim);
+    ghost.id = id;
+    let name = ghost.full_name();
+    w.resource_mut::<crate::family::Genealogy>().note(ghost.id, &name, ghost.female);
+    let g_e = crate::sim::spawn_member(w, ghost, at);
+    w.entity_mut(g_e).insert(PlayableGhost::new(&g.cause));
+    words.push(format!("The ghost of {name} has been restored and has joined the household!"));
+    let mut notes = w.resource_mut::<crate::interact::Notifications>();
+    for t in words {
+        notes.push(t);
+    }
+    info!("urns: {name}'s ghost restored");
+}
+
+/// The opportunity offered (`Special_RestoreGhost`, by phone): once a day or so, to one of the
+/// household (a teen or older) who liked someone now dead well enough (`kMinRelationshipToRestoreGhost`)
+/// whose tombstone the household has, if the town has a science lab and there's room for them.
+#[allow(clippy::type_complexity)]
+fn offer_restore(
+    clock: Res<crate::clock::GameClock>,
+    world: Res<crate::loading::CurrentWorld>,
+    ui: Option<Res<crate::icons::GameUi>>,
+    urns: Res<Urns>,
+    graves: Query<&crate::ghosts::Grave>,
+    sims: Query<(Entity, &crate::sim::Sim, Option<&crate::opportunities::SimOpportunities>), With<crate::sim::HouseholdMember>>,
+    mut offers: MessageWriter<crate::opportunities::OfferThis>,
+    mut next: Local<f64>,
+) {
+    let Some(ui) = ui else { return };
+    if clock.minutes < *next || !(9.0..19.0).contains(&clock.hour_f()) {
+        if *next == 0.0 {
+            *next = clock.minutes + 120.0;
+        }
+        return;
+    }
+    *next = clock.minutes + if std::env::var_os("RESTORE_OFFER").is_some() { 30.0 } else { 600.0 + rand::random::<f64>() * 900.0 };
+    let lab = (0..world.data.lots.len()).any(|i| crate::opportunities::lot_types(&world.data, i).contains(&"ScienceLab"));
+    if !lab || sims.iter().count() >= HOUSEHOLD_MAX || !ui.data.opportunities.iter().any(|o| o.guid == RESTORE_GUID) {
+        return;
+    }
+    // (Who they knew: the dead's own record of them, kept with their tombstone.)
+    let dead: Vec<&Vec<crate::save::SavedRel>> = graves.iter().map(|g| &g.known).chain(urns.kept.values().map(|g| &g.sim.relationships)).collect();
+    for (e, sim, opps) in &sims {
+        let (active, done) = restore_state(opps, &ui.data);
+        if active || done || !sim.age.is_grown() || sim.age == crate::sim::Age::Child || opps.is_some_and(|o| o.active.len() >= 3) {
+            continue;
+        }
+        if dead.iter().any(|rels| rels.iter().any(|r| r.with == sim.id && r.friendship >= MIN_LIKING)) {
+            offers.write(crate::opportunities::OfferThis { sim: e, guid: RESTORE_GUID.to_string() });
+            info!("urns: the science lab calls {} about restoring a ghost", sim.first);
+            return;
+        }
     }
 }
 
@@ -279,6 +477,25 @@ mod tests {
         let me = crate::sim::random_sim(&mut rand::rng(), "T", Some(true), crate::sim::Age::Adult);
         assert!(crate::inventory::stack_actions(&me, &s).iter().all(|(l, _)| !l.starts_with("Sell")), "urns aren't sold");
         assert!(crate::inventory::stack_actions(&me, &s).iter().any(|(l, _)| l == PLACE));
+    }
+
+    #[test]
+    fn a_ghost_is_restored_once_the_opportunitys_on_and_for_a_fee_after() {
+        let mut urns = Urns::default();
+        urns.kept.insert(7, grave(7, "Cal"));
+        let mut inv = Inventory::default();
+        assert!(restore_menu(Some(&inv), &urns, false, false, 9000, 3).is_empty(), "not before the opportunity");
+        let none = restore_menu(Some(&inv), &urns, true, false, 9000, 3);
+        assert_eq!(none, vec![(RESTORE.to_string(), Some(NEEDS_URN.to_string()))], "greyed without an urn");
+        let name = full_name(&urns.kept[&7]);
+        inv.put(stack(7, &name));
+        let free = restore_menu(Some(&inv), &urns, true, false, 0, 3);
+        assert_eq!(free[0], (format!("Restore Ghost of {name}"), None));
+        assert_eq!(restore_choice(Some(&inv), &urns, &free[0].0), Some(7));
+        let paid = restore_menu(Some(&inv), &urns, false, true, 100, 3);
+        assert!(paid[0].0.ends_with("(§3000)") && paid[0].1.as_deref() == Some(CANNOT_AFFORD));
+        assert_eq!(restore_choice(Some(&inv), &urns, &paid[0].0), Some(7));
+        assert!(restore_menu(Some(&inv), &urns, true, false, 9000, 8)[0].1.is_some(), "no room");
     }
 
     #[test]

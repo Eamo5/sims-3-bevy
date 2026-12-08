@@ -2018,7 +2018,13 @@ installation is unreachable.
   in the town's mausoleum ("Manage The Dead ›" there, the game's `Mausoleum.ManageDead`: leave
   an urn carried, or take one resting there home). A tombstone stored in the family inventory
   keeps its dead too, and all of it's kept in saves (`GRAVE=1` with `URN_TEST=pick|place|mausoleum`,
-  tests).
+  tests). Once in a while the science lab calls someone who was close to the dead (liking 50 or
+  more, the game's `kMinRelationshipToRestoreGhost`) with the game's "Oh My Ghost!"
+  opportunity: with an urn carried there, "Restore Ghost of …" (`ScienceLab.RestoreGhost`, an
+  hour inside) brings the ghost back as one of the household, see-through in the colour of how
+  they died, with a mind of their own; once the opportunity's done it costs §3000 the next time
+  (`kGhostRestorationCost`), greyed without the money or with the household full
+  (`URN_TEST=restore`).
 - **Burglars**: some nights a burglar in black slips onto the lot and bags the priciest thing
   in the house. A burglar alarm (or an awake Sim who spots them) calls the police; an officer
   in uniform arrives in the cruiser, and if they catch the burglar with the game's cuffing

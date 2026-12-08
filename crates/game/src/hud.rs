@@ -3187,6 +3187,16 @@ fn world_click(
                         pie.submenus.push((crate::urns::MANAGE.to_string(), list));
                     }
                 }
+                // (The science lab's "Restore Ghost...": `urns`.)
+                if crate::opportunities::lot_types(&world.data, lot).contains(&"ScienceLab")
+                    && let Some(ui) = opp_q.0.as_ref()
+                {
+                    let (active, done) = crate::urns::restore_state(opp_q.1.single().ok().flatten(), &ui.data);
+                    let funds = opp_q.4.as_ref().map_or(0, |h| h.funds);
+                    for (label, why) in crate::urns::restore_menu(inv_q.get(actor).ok(), &urns_r, active, done, funds, members_q.iter().count()) {
+                        options.push((label, why.map_or(ActionKind::Visit { lot, activity: crate::urns::RESTORE_TASK }, ActionKind::Greyed)));
+                    }
+                }
                 if let Some((label, list)) = crate::cityhall::menu(l, lot, &who) {
                     options.push((format!("{label} ›"), submenu_kind(pie.submenus.len())));
                     pie.submenus.push((label, list));
@@ -3593,6 +3603,21 @@ fn pie_buttons(
             w.entity_mut(a).insert(crate::urns::ManagingDead { id, leave });
             if let Some(mut q) = w.get_mut::<crate::interact::ActionQueue>(a) {
                 q.push_player(Action::new(crate::urns::MANAGE, kind, false));
+            }
+        });
+        return;
+    }
+    // A ghost to restore at the science lab: whose, and off there (`urns`).
+    if let ActionKind::Visit { activity, .. } = kind
+        && activity == crate::urns::RESTORE_TASK
+        && let Some(a) = actor
+    {
+        let (kind, label) = (kind.clone(), label.clone());
+        commands.queue(move |w: &mut World| {
+            let Some(id) = crate::urns::restore_choice(w.get::<crate::inventory::Inventory>(a), w.resource::<crate::urns::Urns>(), &label) else { return };
+            w.entity_mut(a).insert(crate::urns::RestoringGhost(id));
+            if let Some(mut q) = w.get_mut::<crate::interact::ActionQueue>(a) {
+                q.push_player(Action::new(label, kind, false));
             }
         });
         return;

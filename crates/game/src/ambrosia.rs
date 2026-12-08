@@ -10,7 +10,7 @@
 use bevy::prelude::*;
 
 use crate::PlayMode;
-use crate::interact::{ActionQueue, Notifications};
+use crate::interact::Notifications;
 use crate::life::{MoodletKind, Moodlets};
 use crate::sim::{HouseholdMember, Sim};
 
@@ -143,25 +143,9 @@ fn ghost_feast(
             commands.entity(ghost.grave).try_despawn();
             let back = Sim { ..grave.sim.clone() };
             family.note(back.id, &back.full_name(), back.female);
-            commands.spawn((
-                Transform::from_translation(tf.translation.with_y(at.y.min(tf.translation.y))),
-                Visibility::default(),
-                back,
-                crate::sim::Motives::default(),
-                crate::sim::DecayScale::default(),
-                crate::social::Relationships::default(),
-                crate::interact::Skills::default(),
-                crate::sim::SimAnim::default(),
-                crate::anim::ClipPlayer::default(),
-                crate::aging::NeedsNewBody,
-                crate::nav::Floor(1),
-                ActionQueue::default(),
-                HouseholdMember,
-                crate::aging::Aging::default(),
-                DespawnOnExit(crate::AppState::InGame),
-            ))
-            .with_children(|c| {
-                c.spawn((Transform::default(), Visibility::default()));
+            let pos = tf.translation.with_y(at.y.min(tf.translation.y));
+            commands.queue(move |w: &mut World| {
+                crate::sim::spawn_member(w, back, pos);
             });
             notes.push(format!("The ghost of {} ate the Ambrosia and has come back to life!", sim.full_name()));
             continue;

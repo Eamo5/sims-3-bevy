@@ -201,7 +201,7 @@ pub fn lot_options(world: &crate::loading::WorldInfo, lot: usize, opps: Option<&
             let o = data.opportunities.get(a.index)?;
             // (Not again once done, while it's to be reported on at work; not on the days it
             // can't be, as the game's interaction test has it.)
-            if !types.contains(&o.rabbit_hole.as_str()) || a.visited || day_ok(o, today).is_err() {
+            if !types.contains(&o.rabbit_hole.as_str()) || a.visited || day_ok(o, today).is_err() || !o.special.is_empty() {
                 return None;
             }
             let label = if hour >= o.open && hour < o.close {
@@ -310,6 +310,10 @@ pub const OPPORTUNITY_TASK: usize = 1000;
 
 /// Whether this Sim could be offered this opportunity.
 fn eligible(o: &OpportunityInfo, sim: &Sim, skills: &Skills, job: Option<&crate::careers::Job>, data: &s3bake::GameDataBaked, types: &[&str]) -> bool {
+    // (The game's own, offered by their own code: `urns`.)
+    if !o.special.is_empty() {
+        return false;
+    }
     // (A venue's, where the town has one; a book to read, the book; things to take in.)
     let book = !o.book.is_empty();
     let venue = !book && o.bring.is_none() && o.with.is_empty();
@@ -479,7 +483,9 @@ fn offer_opportunities(
         let Some(i) = data.opportunities.iter().position(|o| o.guid == w.guid) else { continue };
         let Ok((_, sim, skills, job, opps, rels)) = sims.get(w.sim) else { continue };
         let taken = opps.is_some_and(|x| x.active.iter().any(|a| a.index == i) || (!data.opportunities[i].repeat && x.done.contains(&w.guid)));
-        if !taken && !opps.is_some_and(|o| o.active.len() >= 3) && eligible(&data.opportunities[i], sim, skills, job, &data, &types()) {
+        // (One of the game's own, asked for by its own code, which has seen to whether it's one to offer.)
+        let special = !data.opportunities[i].special.is_empty();
+        if !taken && !opps.is_some_and(|o| o.active.len() >= 3) && (special || eligible(&data.opportunities[i], sim, skills, job, &data, &types())) {
             match partner(&data.opportunities[i], sim, rels, job) {
                 Some(with) => requested = Some((w.sim, i, with)),
                 None => debug!("opportunity {}: nobody of the {} in town to do it with", data.opportunities[i].guid, townsfolk.len()),
@@ -738,6 +744,11 @@ fn dialog_buttons(
     }
     if let Some(b) = &o.bring {
         notes.push(format!("Opportunity accepted: {}. {first} is to take {} to work.", o.name, bring_words(b, &ui.data)));
+        return;
+    }
+    // (One of the game's own: its progress words, `urns`.)
+    if !o.special.is_empty() {
+        notes.push(format!("Opportunity accepted: {}. {}", o.name, o.interaction));
         return;
     }
     let then = if o.then_work { ", then report on it at work" } else { "" };

@@ -680,6 +680,51 @@ pub fn spawn_sim_full(
     entity
 }
 
+/// One of the household again, from a `World` (back from the dead, restored as a ghost): all a
+/// member has (a mind of their own, their plumbob), their body made as for a birthday.
+pub fn spawn_member(w: &mut World, sim: Sim, pos: Vec3) -> Entity {
+    let mesh = w.resource::<SimAssets>().plumbob.clone();
+    let mat = w.resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial {
+        base_color: Color::srgb(0.2, 0.95, 0.2),
+        emissive: LinearRgba::rgb(0.1, 0.9, 0.1),
+        ..default()
+    });
+    let plumbob = w
+        .spawn((
+            Mesh3d(mesh),
+            PlumbobTint::default(),
+            MeshMaterial3d(mat),
+            Transform::from_xyz(0.0, 2.15, 0.0).with_scale(Vec3::splat(0.22)),
+            Visibility::Hidden,
+            bevy::light::NotShadowCaster,
+        ))
+        .id();
+    let e = w
+        .spawn((
+            Transform::from_translation(pos),
+            Visibility::default(),
+            sim,
+            Motives::default(),
+            DecayScale::default(),
+            Relationships::default(),
+            SimAnim::default(),
+            crate::anim::ClipPlayer::default(),
+            crate::aging::NeedsNewBody,
+            crate::nav::Floor(1),
+            (
+                crate::interact::ActionQueue::default(),
+                crate::interact::AutonomyTimer(2.0),
+                crate::interact::Skills::default(),
+                HouseholdMember,
+                crate::aging::Aging::default(),
+                PlumbobRef(plumbob),
+                DespawnOnExit(crate::AppState::InGame),
+            ),
+        ))
+        .id();
+    w.entity_mut(e).add_child(plumbob);
+    e
+}
 /// Spawns a sim with a simple articulated body at `pos`.
 pub fn spawn_sim(
     commands: &mut Commands,
