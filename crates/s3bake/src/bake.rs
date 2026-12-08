@@ -51,6 +51,18 @@ impl BakeRoot {
     }
 }
 
+/// The rabbit holes' gathering slot (City Hall's, where its protests gather: the game's
+/// `GetPositionOfSlot(0x31229A4C)`).
+const GATHER_SLOT: u32 = 0x3122_9A4C;
+
+/// A slot of an object placed at `position`, turned by `rotation`: where it is on the ground
+/// (x, z) and the way it faces (x, z).
+pub fn gather_spot(position: [f32; 3], rotation: [f32; 4], slot: [f32; 3], facing: [f32; 3]) -> [f32; 4] {
+    let q = glam::Quat::from_array(rotation);
+    let at = glam::Vec3::from(position) + q * glam::Vec3::from(slot);
+    let f = (q * glam::Vec3::from(facing)).with_y(0.0).normalize_or(glam::Vec3::Z);
+    [at.x, at.z, f.x, f.z]
+}
 /// Runs `f` over `items` on all CPU cores.
 pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(24);
@@ -748,7 +760,7 @@ pub fn bake_clips(root: &BakeRoot, pkgs: &PackageSet, progress: Progress) -> Res
 }
 
 /// Bumped when the baked clip layout changes.
-pub const CLIPS_VERSION: u32 = 172;
+pub const CLIPS_VERSION: u32 = 173;
 
 pub fn clips_ready(root: &BakeRoot) -> bool {
     let g = root.global_dir();
@@ -1184,7 +1196,21 @@ pub fn bake_world(root: &BakeRoot, pkgs: &PackageSet, world_path: &Path, name: &
             }
         }
     }
-    let styles: Vec<(Key, bool)> = BUILD_STYLES.iter().map(|k| (*k, false)).collect();
+    // (Rabbit holes' gathering spots: where the game's City Hall has its protests.)
+    let holes: HashSet<Key> = buildings.iter().flat_map(|b| b.objects.iter()).filter(|o| o.script.contains(".RabbitHoles.")).map(|o| o.objd).collect();
+    let holes: Vec<Key> = holes.into_iter().collect();
+    let gathers: HashMap<Key, s3formats::model::Slot> = par_map(&holes, |k| {
+        let rslt = s3formats::object::object_rslt(pkgs, &ResourceKey::new(k.0, k.1, k.2));
+        (*k, rslt.and_then(|s| s.routing.into_iter().find(|s| s.name == GATHER_SLOT)))
+    })
+    .into_iter()
+    .filter_map(|(k, s)| Some((k, s?)))
+    .collect();
+    for o in buildings.iter_mut().flat_map(|b| b.objects.iter_mut()) {
+        if let Some(s) = gathers.get(&o.objd) {
+            o.gather = Some(gather_spot(o.position, o.rotation, s.pos, [s.rot[0][2], s.rot[1][2], s.rot[2][2]]));
+        }
+    }    let styles: Vec<(Key, bool)> = BUILD_STYLES.iter().map(|k| (*k, false)).collect();
     bake_textures(root, pkgs, &styles, 256, &format!("Converting {name}"), progress);
     progress(&format!("Converting {name}: trees…"));
     let mut kinds: Vec<u64> = trees.iter().map(|t| t.kind).collect::<HashSet<_>>().into_iter().collect();
@@ -1514,6 +1540,15 @@ pub fn open_pack(path: &Path) -> Option<PackReader> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rabbit_holes_gathering_spot_turns_with_it() {
+        // (Sunset Valley's City Hall: turned a quarter about, its slot 19.5 m out in front.)
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        let g = gather_spot([1055.5, 45.0, 1065.0], [0.0, -s, 0.0, s], [0.0, 0.0, 19.526], [0.0, 0.0, 1.0]);
+        assert!((g[0] - (1055.5 - 19.526)).abs() < 0.01 && (g[1] - 1065.0).abs() < 0.01, "{g:?}");
+        assert!((g[2] + 1.0).abs() < 0.01 && g[3].abs() < 0.01, "{g:?}");
+    }
 
     #[test]
     fn a_sloping_lots_ground_stays_ground_however_high() {

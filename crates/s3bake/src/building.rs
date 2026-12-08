@@ -688,6 +688,7 @@ pub fn bake_building(
             level,
             local: to_local(p),
             design,
+            gather: None,
         });
     }
 

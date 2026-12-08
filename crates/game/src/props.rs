@@ -50,6 +50,8 @@ const PROPS: &[(&str, &str, &str, [f32; 3], [f32; 3])] = &[
     ("bills", "billsSingle", "b__R_Hand_slot", [0.0; 3], [0.0; 3]),
     // (An autograph's pen: the game's `social_Autograph`.)
     ("signingPen", "SigningPen", "b__R_Hand_slot", [0.0; 3], [0.0; 3]),
+    // (A protester's picket sign, `protests`.)
+    ("signsPicket", "SignsPicket", "b__R_Hand_slot", [0.0; 3], [0.0; 3]),
     ("repomanGun", "RepomanGun", "b__R_Hand_slot", [0.0; 3], [0.0; 3]),
     ("wateringCan", "WateringCan", "b__R_Hand_slot", [0.0; 3], [0.0; 3]),
     ("fishingPole", "FishingPole", "b__R_Hand_slot", [0.0; 3], [0.0; 3]),
@@ -145,7 +147,7 @@ pub fn prop_actor(suffix: &str) -> bool {
 /// The props a Sim is holding: which one, its entity and the slot (rig bone) it hangs from, and
 /// the object put away while its copy is in hand (the guitar played from where it stood).
 #[derive(Component, Default)]
-struct HeldProps(Vec<(usize, Entity, usize)>, Option<Entity>, HashMap<usize, bool>);
+pub struct HeldProps(Vec<(usize, Entity, usize)>, Option<Entity>, HashMap<usize, bool>);
 
 /// A prop in a Sim's hand.
 #[derive(Component)]

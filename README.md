@@ -716,7 +716,18 @@ installation is unreachable.
   *Change Name... ›* (the game's `CityHall.ChangeName`): their own, or a child's of theirs who's
   a teen or younger, as its picker offers; inside, the game's "Official Name Change" box asks
   for the new first name, then the new last (each kept as it was if nothing's typed), and the
-  family tree takes the new name (`NAME_TEST=1`, tests). Meals, drinks, shows, games and visits can be gone to with someone,
+  family tree takes the new name (`NAME_TEST=1`, tests). At ten on a Saturday or Sunday
+  morning, one time in five, a protest starts outside city hall for two hours (the game's
+  `kTimeForProtestCheck`, `kDaysCanProtest`, `kChanceOfProtest`, `kProtestDuration`): up to
+  three of the town's Sims walk up to its gathering spot (the rabbit hole's own slot, from there
+  up to six metres out in a 45° cone) and protest facing it with the game's `CityHallProtest`
+  clips, the sign pulled out, raised, waved and put away again, all the signs one of the game's
+  fifteen pictures (no astronauts, no yetis, radioactive...). Passers-by stop to see it and
+  react as their traits take it (`ReactToProtest`: a sigh from the Good, a boo from the Grumpy,
+  Hot-Headed, Mean-Spirited or humourless, the Snob's head turned, the Evil and Party Animals
+  delighted... else a cheer or a boo). While it's on, city hall's menu has "Join Protest": the
+  Sim drives over and protests with them till it's over (fun, the game's `Fun=10`), then comes
+  home (`PROTEST=1|join`, `PROTEST_CAM=1`, tests). Meals, drinks, shows, games and visits can be gone to with someone,
   as the game's "Eat Here With...": a *With ›* menu lists the household and any visitors about;
   both go, and they come back liking each other more (the game's 5 to 15). `--do "VenueWith
   bistro:Eat Here"` takes another of the household along.

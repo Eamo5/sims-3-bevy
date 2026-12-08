@@ -1240,7 +1240,7 @@ fn world_click(
         Res<crate::potty::Potties>,
         Query<(Entity, &GlobalTransform, &crate::fire::Fire)>,
     ),
-    (selected, pet_sel, bowl_food_q, baked, (pet_info_q, home_objects_q, unnamed_q, (toy_objects_q, toycrates_q, holding_pet_q, carried_pets_q, courts_res, training_q, nav_grid, seesaws_res, costume_q, playground_q, (treehouses_res, house_info_q, in_tree_q, knocked_q, breakers_res, cobras_q, (nectar_q, recipes_q, posts_q, fire_colors_q, memorized_q, off_floor_q, pregnant_q, seekers_q, urns_r))))): (
+    (selected, pet_sel, bowl_food_q, baked, (pet_info_q, home_objects_q, unnamed_q, (toy_objects_q, toycrates_q, holding_pet_q, carried_pets_q, courts_res, training_q, nav_grid, seesaws_res, costume_q, playground_q, (treehouses_res, house_info_q, in_tree_q, knocked_q, breakers_res, cobras_q, (nectar_q, recipes_q, posts_q, fire_colors_q, memorized_q, off_floor_q, pregnant_q, seekers_q, (urns_r, protest_r)))))): (
         Query<(Entity, &Relationships, &Sim, &crate::sim::Motives), With<Selected>>,
         Query<(Entity, &crate::pets::Pet, Option<&crate::pets::PetBonds>, Has<crate::petlitters::PetPregnant>, Option<&crate::petaging::PetAge>), (With<Selected>, With<crate::pets::HomePet>)>,
         Query<&crate::petneeds::BowlFood>,
@@ -1249,7 +1249,7 @@ fn world_click(
             Query<(&crate::pets::HomePet, Has<crate::petlitters::PetPregnant>, Option<&crate::petaging::PetAge>)>,
             Query<&GameObject, Without<crate::visit::LotObject>>,
             Query<(), With<crate::petlitters::Unnamed>>,
-            (Query<(Entity, &GameObject), Without<crate::visit::LotObject>>, Query<&crate::toycrate::ToyCrate>, Query<&crate::petcarry::HoldingPet>, Query<(), With<crate::petcarry::CarriedPet>>, Res<crate::hopscotch::Courts>, Query<(Entity, &crate::trainingposts::Training)>, Option<Res<crate::nav::NavGrid>>, Res<crate::seesaw::Boards>, Query<(Option<&crate::costumes::WornCostume>, Option<&crate::simbody::Wearing>)>, Query<(Entity, &GameObject, Option<&crate::visit::LotObject>, Option<&crate::interact::UsedBy>)>, (Res<crate::treehouse::Houses>, Query<(&crate::treehouse::HouseInfo, &crate::treehouse::HouseRules)>, Query<&crate::treehouse::InTreehouse>, Query<&crate::ornaments::KnockedOver>, Res<crate::boardbreaker::Breakers>, Query<(), With<crate::snakecharm::KingCobra>>, (Query<&crate::nectar::Maker>, Query<&crate::nectar::Recipes>, Query<&crate::forums::Posts>, Query<&crate::fireplace::FireColor>, Query<(), With<crate::photos::Memorized>>, Query<(), Or<(With<crate::little::Carried>, With<crate::little::InCrib>)>>, Query<(), With<crate::little::Pregnancy>>, Query<&crate::careercelebs::AutographSeeker>, Res<crate::urns::Urns>))),
+            (Query<(Entity, &GameObject), Without<crate::visit::LotObject>>, Query<&crate::toycrate::ToyCrate>, Query<&crate::petcarry::HoldingPet>, Query<(), With<crate::petcarry::CarriedPet>>, Res<crate::hopscotch::Courts>, Query<(Entity, &crate::trainingposts::Training)>, Option<Res<crate::nav::NavGrid>>, Res<crate::seesaw::Boards>, Query<(Option<&crate::costumes::WornCostume>, Option<&crate::simbody::Wearing>)>, Query<(Entity, &GameObject, Option<&crate::visit::LotObject>, Option<&crate::interact::UsedBy>)>, (Res<crate::treehouse::Houses>, Query<(&crate::treehouse::HouseInfo, &crate::treehouse::HouseRules)>, Query<&crate::treehouse::InTreehouse>, Query<&crate::ornaments::KnockedOver>, Res<crate::boardbreaker::Breakers>, Query<(), With<crate::snakecharm::KingCobra>>, (Query<&crate::nectar::Maker>, Query<&crate::nectar::Recipes>, Query<&crate::forums::Posts>, Query<&crate::fireplace::FireColor>, Query<(), With<crate::photos::Memorized>>, Query<(), Or<(With<crate::little::Carried>, With<crate::little::InCrib>)>>, Query<(), With<crate::little::Pregnancy>>, Query<&crate::careercelebs::AutographSeeker>, (Res<crate::urns::Urns>, Res<crate::protests::Protest>)))),
         ),
     ),
     (members_q, laundry, sides_q, moods_q, locks_q, lot_objects_q, journals_q, klepto_q, fridge_stock, postures, (graves_q, queues_q, cuddles_q, convs, ghosts_q, club_q, unflushed, tv_on, (layout_ui, charities_q), (mood_q, smashed_q, trays_q, easel_q, lamps_q), (can_owners, rummaged, tipped_q, family_homes, coupons, real_estate))): (
@@ -3196,6 +3196,10 @@ fn world_click(
                     for (label, why) in crate::urns::restore_menu(inv_q.get(actor).ok(), &urns_r, active, done, funds, members_q.iter().count()) {
                         options.push((label, why.map_or(ActionKind::Visit { lot, activity: crate::urns::RESTORE_TASK }, ActionKind::Greyed)));
                     }
+                }
+                // (City hall's protest, while one's on: `protests`.)
+                if let Some(label) = crate::protests::menu(lot, &protest_r, opp_q.2.minutes, actor_sim.age) {
+                    options.push((label, ActionKind::Visit { lot, activity: crate::protests::PROTEST_TASK }));
                 }
                 if let Some((label, list)) = crate::cityhall::menu(l, lot, &who) {
                     options.push((format!("{label} ›"), submenu_kind(pie.submenus.len())));

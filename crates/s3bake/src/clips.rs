@@ -608,6 +608,10 @@ pub const CLIP_PREFIXES: &[&str] = &[
     "a2o_beetle_catch",
     "c2o_butterfly_catch",
     "c2o_beetle_catch",
+    // City hall's protest (`CityHallProtest`: the sign pulled out, raised, waved, put away), and
+    // a snob's turn of the head at it (`ReactToProtest`).
+    "a_protest_",
+    "a_snobby_reaction_",
     // Standing about: the game's idles (its `Idles` tuning) by trait, moodlet and mood.
     "a_trait_",
     "c_trait_",

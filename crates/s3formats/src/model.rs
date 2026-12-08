@@ -354,6 +354,31 @@ pub const STATE_OAK: u32 = state_hash("Oak");
 pub const STATE_STONE: u32 = state_hash("Stone");
 /// A nectar maker's fruit once it's squished (`NectarMaker.UpdateVisualState`).
 pub const STATE_FRUIT_SQUISHED: u32 = state_hash("fruitSquished");
+/// The picket signs' pictures, as city hall's protest has them (`CityHall.mPicketSignFileNames`,
+/// the sign's `SetMaterial`).
+pub const PICKET_SIGNS: [&str; 15] = [
+    "SignPicketAtoms",
+    "SignPicketClown",
+    "SignPicketComputer",
+    "SignPicketHandcuffs",
+    "SignPicketNoAstronauts",
+    "SignPicketNoBeetles",
+    "SignPicketNoJellyfish",
+    "SignPicketNoLamas",
+    "SignPicketNoLochNessMonster",
+    "SignPicketNoMasks",
+    "SignPicketNoRings",
+    "SignPicketNoUnicorn",
+    "SignPicketPoliceCar",
+    "SignPicketRadioactive",
+    "SignPicketYeti",
+];
+
+/// Whether a material state's one whose look is kept (those above).
+fn kept_state(state: u32) -> bool {
+    matches!(state, STATE_DIRTY | STATE_VERY_DIRTY | STATE_CLOGGED | STATE_BURNT | STATE_FOAM | STATE_BALSA | STATE_OAK | STATE_STONE | STATE_FRUIT_SQUISHED)
+        || PICKET_SIGNS.iter().any(|n| state_hash(n) == state)
+}
 
 /// A material state's name hashed as `SetMaterial` hashes it (the lower-case FNV-32).
 pub const fn state_hash(name: &str) -> u32 {
@@ -383,7 +408,7 @@ fn state_textures(rcol: &Rcol, raw: u32, default: &Material) -> Vec<(u32, Resour
     let base = default.texture(P_DIFFUSE_MAP);
     (0..n.min(32))
         .filter_map(|_| Some((r.u32().ok()?, r.u32().ok()?)))
-        .filter(|(_, state)| matches!(*state, STATE_DIRTY | STATE_VERY_DIRTY | STATE_CLOGGED | STATE_BURNT | STATE_FOAM | STATE_BALSA | STATE_OAK | STATE_STONE | STATE_FRUIT_SQUISHED))
+        .filter(|(_, state)| kept_state(*state))
         .filter_map(|(chunk, state)| {
             let m = resolve_material(rcol, chunk, 1)?;
             match m.texture(P_DIFFUSE_MAP) {
@@ -789,5 +814,7 @@ mod tests {
         assert_eq!(state_hash("Dirty"), STATE_DIRTY);
         assert_eq!(state_hash("VeryDirty"), STATE_VERY_DIRTY);
         assert_eq!(state_hash("Burnt"), STATE_BURNT);
+        // (The yeti picket sign's state, its picture `signsPicket_yeti`.)
+        assert_eq!(state_hash("SignPicketYeti"), 0x3E9F_1889);
     }
 }

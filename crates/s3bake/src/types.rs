@@ -27,9 +27,9 @@ pub const T_HAT_LAYER: u32 = 0x0CA5_4A70;
 /// packs' objects whose patches name their models without the pack's byte; 4, the board
 /// breaker's boards' kinds (their material states); 5, a nectar maker's squished fruit; 6, its
 /// animated texture's first frame.
-pub const OBJECTS_VERSION: u32 = 6;
+pub const OBJECTS_VERSION: u32 = 7;
 /// Version of `world.bin` alone, so world-only changes don't force a global rebake.
-pub const WORLD_VERSION: u32 = 84;
+pub const WORLD_VERSION: u32 = 86;
 
 /// A resource key `(type, group, instance)`.
 pub type Key = (u32, u32, u64);
@@ -375,6 +375,10 @@ pub struct LotObjectBaked {
     /// The design it was furnished in (its colours and patterns, drawn into the texture store),
     /// in place of the object's own composited texture.
     pub design: Option<Key>,
+    /// A rabbit hole's gathering spot (its model's slot `0x31229A4C`, where the game's City Hall
+    /// has its protests and celebrations): world x, z and the way it faces (x, z).
+    #[serde(default)]
+    pub gather: Option<[f32; 4]>,
 }
 
 /// Texture-store type of the designs the lots' furniture is in: `(T_LOT_DESIGN, 0, hash of

@@ -4004,6 +4004,7 @@ pub fn dormant_building(world: &crate::loading::WorldInfo, lot: usize, game: &cr
                 level: 1,
                 local: [dx * c - dz * s, dx * s + dz * c],
                 design: None,
+                gather: None,
             });
         }
     }
@@ -4019,6 +4020,7 @@ pub fn dormant_building(world: &crate::loading::WorldInfo, lot: usize, game: &cr
             level,
             local: [dx * c - dz * s, dx * s + dz * c],
             design: o.design_texture(),
+            gather: None,
         });
     }
     Some(b)
