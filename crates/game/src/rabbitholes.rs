@@ -383,6 +383,10 @@ fn outings(
                 } else {
                     notes.push(format!("{} is home from school.", sim.first));
                 }
+            } else if let Some(kind) = crate::shop::quick_sale_of(at.activity) {
+                // (What they carried sold: `shop`.)
+                commands.queue(move |w: &mut World| crate::shop::sell_all(w, e, kind));
+                notes.push(format!("{} is back from the grocery store.", sim.first));
             } else if std::ptr::eq(at.activity, &crate::urns::RESTORE_ACT) {
                 // (The ghost restored, one of the household: `urns`.)
                 commands.queue(move |w: &mut World| crate::urns::restored(w, e));

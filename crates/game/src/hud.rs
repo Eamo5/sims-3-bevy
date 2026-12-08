@@ -3197,6 +3197,12 @@ fn world_click(
                         options.push((label, why.map_or(ActionKind::Visit { lot, activity: crate::urns::RESTORE_TASK }, ActionKind::Greyed)));
                     }
                 }
+                // (The grocery's quick sales of the fish or produce carried: `shop`.)
+                if crate::opportunities::lot_types(&world.data, lot).contains(&"Grocery") {
+                    for (label, task) in crate::shop::quick_sales(inv_q.get(actor).ok()) {
+                        options.push((label, ActionKind::Visit { lot, activity: task }));
+                    }
+                }
                 // (City hall's protest, while one's on: `protests`.)
                 if let Some(label) = crate::protests::menu(lot, &protest_r, opp_q.2.minutes, actor_sim.age) {
                     options.push((label, ActionKind::Visit { lot, activity: crate::protests::PROTEST_TASK }));

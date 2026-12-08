@@ -287,8 +287,29 @@ fn open_shop(
 }
 
 /// SHOP=1 (tests): the shop put up for the selected Sim ten seconds in, as if they'd gone in
-/// (SHOP=books: the bookstore's).
-fn shop_test(mut d: ResMut<ShopDialog>, time: Res<Time>, sel: Query<Entity, With<crate::sim::Selected>>, mut done: Local<bool>) {
+/// (SHOP=books: the bookstore's). QUICK_SELL=1: the grocery's menu entries for what they carry
+/// (with `GIVE`) logged, and the first chosen.
+fn shop_test(
+    mut d: ResMut<ShopDialog>,
+    time: Res<Time>,
+    sel: Query<Entity, With<crate::sim::Selected>>,
+    mut done: Local<bool>,
+    (world, mut sims): (Res<crate::loading::CurrentWorld>, Query<(&mut crate::interact::ActionQueue, Option<&Inventory>), With<crate::sim::Selected>>),
+) {
+    if !*done
+        && std::env::var_os("QUICK_SELL").is_some()
+        && time.elapsed_secs() > 14.0
+        && let Ok((mut q, inv)) = sims.single_mut()
+    {
+        *done = true;
+        let sales = quick_sales(inv);
+        info!("shop test: the grocery offers {:?}", sales.iter().map(|s| &s.0).collect::<Vec<_>>());
+        let lot = (0..world.data.lots.len()).find(|l| crate::opportunities::lot_types(&world.data, *l).contains(&"Grocery"));
+        if let (Some((label, task)), Some(lot)) = (sales.into_iter().next(), lot) {
+            q.push_player(crate::interact::Action::new(label, crate::interact::ActionKind::Visit { lot, activity: task }, false));
+        }
+        return;
+    }
     let Ok(which) = std::env::var("SHOP") else { return };
     if *done || time.elapsed_secs() < 10.0 {
         return;
@@ -725,6 +746,72 @@ fn plural(n: u32) -> String {
     if n == 1 { "1 item".into() } else { format!("{n} items") }
 }
 
+// ---- The grocery's quick sales ----
+
+/// The grocery's own "Sell All Fish in Inventory" and "Sell Fruits & Vegetables" (its
+/// `SellFish`, `SellFruitsAndVegetables`): in for a moment, and all of them sold at what the shop
+/// pays for them.
+pub const SELL_FISH_TASK: usize = 991;
+pub const SELL_PRODUCE_TASK: usize = 990;
+pub static SELL_FISH_ACT: crate::rabbitholes::Activity = crate::rabbitholes::act("Sell Fish", 10.0, 0, [0.0; 6], None);
+pub static SELL_PRODUCE_ACT: crate::rabbitholes::Activity = crate::rabbitholes::act("Sell Fruits & Vegetables", 10.0, 0, [0.0; 6], None);
+
+fn sold_kind(task: usize) -> Option<ItemKind> {
+    match task {
+        SELL_FISH_TASK => Some(ItemKind::Fish),
+        SELL_PRODUCE_TASK => Some(ItemKind::Produce),
+        _ => None,
+    }
+}
+
+/// What all of a kind they carry fetches here.
+pub fn worth_of(inv: Option<&Inventory>, kind: ItemKind) -> i64 {
+    inv.map_or(0, |inv| inv.0.iter().filter(|s| s.kind == kind).map(|s| sell_price(s) * s.count as i64).sum())
+}
+
+/// The grocery's menu entries for them, with what they'd fetch, for what's carried.
+pub fn quick_sales(inv: Option<&Inventory>) -> Vec<(String, usize)> {
+    let mut out = Vec::new();
+    for (kind, task, words) in [(ItemKind::Fish, SELL_FISH_TASK, "Sell All Fish in Inventory"), (ItemKind::Produce, SELL_PRODUCE_TASK, "Sell Fruits & Vegetables")] {
+        if inv.is_some_and(|i| i.0.iter().any(|s| s.kind == kind && s.count > 0)) {
+            out.push((format!("{words} (§{})", worth_of(inv, kind)), task));
+        }
+    }
+    out
+}
+
+/// The errand's activity.
+pub fn quick_sale_act(task: usize) -> Option<&'static crate::rabbitholes::Activity> {
+    match task {
+        SELL_FISH_TASK => Some(&SELL_FISH_ACT),
+        SELL_PRODUCE_TASK => Some(&SELL_PRODUCE_ACT),
+        _ => None,
+    }
+}
+
+/// Which is the errand's (by its activity).
+pub fn quick_sale_of(a: &crate::rabbitholes::Activity) -> Option<ItemKind> {
+    [SELL_FISH_TASK, SELL_PRODUCE_TASK].into_iter().find(|t| quick_sale_act(*t).is_some_and(|x| std::ptr::eq(x, a))).and_then(sold_kind)
+}
+
+/// In at the grocery: all of a kind they carry sold, the money the household's.
+pub fn sell_all(w: &mut World, sim: Entity, kind: ItemKind) {
+    let Some(mut inv) = w.get_mut::<Inventory>(sim) else { return };
+    let worth = worth_of(Some(&inv), kind);
+    let n: u32 = inv.0.iter().filter(|s| s.kind == kind).map(|s| s.count).sum();
+    inv.0.retain(|s| s.kind != kind);
+    if n == 0 {
+        return;
+    }
+    if let Some(mut h) = w.get_resource_mut::<crate::interact::Household>() {
+        h.funds += worth;
+    }
+    let first = w.get::<Sim>(sim).map_or_else(String::new, |s| s.first.clone());
+    let what = if kind == ItemKind::Fish { "fish" } else { "fruits and vegetables" };
+    w.resource_mut::<crate::interact::Notifications>().push(format!("{first} sold {n} {what} at the grocery store for §{worth}."));
+    info!("shop: {first} sold {n} {what} for {worth}");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -761,6 +848,20 @@ mod tests {
         assert_eq!(sell[0].price, 22);
         assert!(sellable(Some(&inv), &sell[0].adds[0], 0) && !sellable(Some(&inv), &sell[0].adds[0], 1));
         assert_eq!(fill("Total: {0.Money}", "§5"), "Total: §5");
+    }
+
+    #[test]
+    fn the_grocery_buys_all_the_fish_or_produce_carried_at_once() {
+        let mut inv = Inventory::default();
+        assert!(quick_sales(Some(&inv)).is_empty());
+        inv.add(ItemKind::Produce, "Tomato", "Perfect Tomato", 9, 20);
+        inv.add(ItemKind::Produce, "Tomato", "Perfect Tomato", 9, 20);
+        let sales = quick_sales(Some(&inv));
+        assert_eq!(sales, vec![("Sell Fruits & Vegetables (§44)".to_string(), SELL_PRODUCE_TASK)]);
+        inv.add(ItemKind::Fish, "Minnow", "Minnow", 3, 10);
+        assert_eq!(quick_sales(Some(&inv))[0], ("Sell All Fish in Inventory (§11)".to_string(), SELL_FISH_TASK));
+        assert_eq!(quick_sale_of(&SELL_FISH_ACT), Some(ItemKind::Fish));
+        assert_eq!(quick_sale_of(&crate::cityhall::CHANGE_NAME_ACT), None);
     }
 
     #[test]

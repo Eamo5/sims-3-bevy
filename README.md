@@ -428,7 +428,10 @@ installation is unreachable.
   (the recipes the Sim knows, a recipe's ingredients together) and "Sell" (their produce and
   fish at a tenth over their worth); rows added to the cart, the cart's lines with their counts
   and cost, the total and the funds, and "Buy Items" puts what's bought in the Sim's inventory.
-  `SHOP=1` puts it up for the selected Sim (a test).
+  `SHOP=1` puts it up for the selected Sim (a test). The grocery's menu also has the game's quick
+  sales for what the Sim carries, with what it'll fetch: "Sell All Fish in Inventory (§…)" and
+  "Sell Fruits & Vegetables (§…)" (`Grocery.SellFish`, `SellFruitsAndVegetables`): in for a
+  moment and all of it sold at the shop's price (`QUICK_SELL=1` with `GIVE`, tests).
 - **Plumbob**: over the Sim's head wherever their animation has it (lying in the bath, sat
   down, a child's lower).
 - **Props in hand**: the game's own plates, forks, books and guitars, held as its animation

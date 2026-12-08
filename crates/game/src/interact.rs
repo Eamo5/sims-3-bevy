@@ -5175,6 +5175,7 @@ pub(crate) fn run_actions(
                                         .or_else(|| (*activity == crate::urns::MANAGE_TASK).then_some(&crate::urns::MANAGE_ACT))
                                         .or_else(|| (*activity == crate::urns::RESTORE_TASK).then_some(&crate::urns::RESTORE_ACT))
                                         .or_else(|| (*activity == crate::protests::PROTEST_TASK).then_some(&crate::protests::PROTEST_ACT))
+                                        .or_else(|| crate::shop::quick_sale_act(*activity))
                                         .or_else(|| crate::meals::recipe_task(*activity))
                                         .or_else(|| crate::classes::class_task(*activity))
                                         .or_else(|| (crate::skillbooks::BOOK_TASK..crate::skillbooks::BOOK_TASK + 1000).contains(activity).then_some(&crate::skillbooks::BUY_BOOK))
