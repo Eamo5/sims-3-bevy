@@ -148,7 +148,14 @@ impl MaterialExtension for TreePartExt {
 
 /// How much brighter the leaves are drawn than their maps: SpeedTree's leaves are lit as much
 /// from the light through them and round them as on them (as bright as the billboards are).
-const FOLIAGE_LIGHT: f32 = 1.4;
+const FOLIAGE_LIGHT: f32 = 1.35;
+/// What the leaves' maps are multiplied by: their tint towards the billboard's colour, held to a
+/// little either way (the billboards' lighting isn't the grown leaves'), and the light through
+/// them.
+pub fn foliage_tint(tint: Option<[f32; 3]>) -> [f32; 3] {
+    tint.unwrap_or([1.0; 3]).map(|t| t.clamp(0.9, 1.15) * FOLIAGE_LIGHT)
+}
+
 /// How many leaf cards a tree's grown with (SpeedTree's levels of detail keep about so many).
 const LEAF_BUDGET: usize = 450;
 /// A shrub's or flower's.
@@ -249,7 +256,7 @@ pub fn ready(cpu: GrownCpu, k: &TreeKindBaked, bark: Option<Handle<Image>>, comp
     // (Shrubs and flowers aren't taken out of the way: they're never in it.)
     let params = |mode: f32| Vec4::new(mode, k.height.max(0.3), cpu.reach, if k.round { 0.0 } else { 1.0 });
     // (The leaves as bright as the billboard's, the twigs halfway: `leaf_tint`.)
-    let tint = k.leaf_tint.unwrap_or([1.0; 3]).map(|t| t.max(1.0) * FOLIAGE_LIGHT);
+    let tint = foliage_tint(k.leaf_tint);
     let foliage = |tex: Handle<Image>, power: f32| StandardMaterial {
         base_color_texture: Some(tex),
         base_color: Color::linear_rgb(tint[0].powf(power), tint[1].powf(power), tint[2].powf(power)),
@@ -288,3 +295,14 @@ pub fn plant_ranges() -> (bevy::camera::visibility::VisibilityRange, bevy::camer
     (bevy::camera::visibility::VisibilityRange::abrupt(0.0, PLANT_NEAR), bevy::camera::visibility::VisibilityRange::abrupt(PLANT_NEAR, 900.0))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaves_are_tinted_only_a_little_towards_their_pictures() {
+        let t = foliage_tint(Some([0.5, 1.0, 3.0]));
+        assert!((t[0] - 0.9 * FOLIAGE_LIGHT).abs() < 1e-5 && (t[2] - 1.15 * FOLIAGE_LIGHT).abs() < 1e-5, "{t:?}");
+        assert_eq!(foliage_tint(None), [FOLIAGE_LIGHT; 3]);
+    }
+}
