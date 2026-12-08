@@ -299,7 +299,7 @@ fn set_icons(
                 *v = Visibility::Inherited;
             }
         }
-        commands.entity(e).remove::<SetIcon>();
+        commands.entity(e).try_remove::<SetIcon>();
     }
 }
 
