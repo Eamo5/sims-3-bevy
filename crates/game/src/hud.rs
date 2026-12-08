@@ -1240,7 +1240,7 @@ fn world_click(
         Res<crate::potty::Potties>,
         Query<(Entity, &GlobalTransform, &crate::fire::Fire)>,
     ),
-    (selected, pet_sel, bowl_food_q, baked, (pet_info_q, home_objects_q, unnamed_q, (toy_objects_q, toycrates_q, holding_pet_q, carried_pets_q, courts_res, training_q, nav_grid, seesaws_res, costume_q, playground_q, (treehouses_res, house_info_q, in_tree_q, knocked_q, breakers_res, cobras_q, (nectar_q, recipes_q, posts_q, fire_colors_q, memorized_q, off_floor_q, pregnant_q, seekers_q))))): (
+    (selected, pet_sel, bowl_food_q, baked, (pet_info_q, home_objects_q, unnamed_q, (toy_objects_q, toycrates_q, holding_pet_q, carried_pets_q, courts_res, training_q, nav_grid, seesaws_res, costume_q, playground_q, (treehouses_res, house_info_q, in_tree_q, knocked_q, breakers_res, cobras_q, (nectar_q, recipes_q, posts_q, fire_colors_q, memorized_q, off_floor_q, pregnant_q, seekers_q, urns_r))))): (
         Query<(Entity, &Relationships, &Sim, &crate::sim::Motives), With<Selected>>,
         Query<(Entity, &crate::pets::Pet, Option<&crate::pets::PetBonds>, Has<crate::petlitters::PetPregnant>, Option<&crate::petaging::PetAge>), (With<Selected>, With<crate::pets::HomePet>)>,
         Query<&crate::petneeds::BowlFood>,
@@ -1249,7 +1249,7 @@ fn world_click(
             Query<(&crate::pets::HomePet, Has<crate::petlitters::PetPregnant>, Option<&crate::petaging::PetAge>)>,
             Query<&GameObject, Without<crate::visit::LotObject>>,
             Query<(), With<crate::petlitters::Unnamed>>,
-            (Query<(Entity, &GameObject), Without<crate::visit::LotObject>>, Query<&crate::toycrate::ToyCrate>, Query<&crate::petcarry::HoldingPet>, Query<(), With<crate::petcarry::CarriedPet>>, Res<crate::hopscotch::Courts>, Query<(Entity, &crate::trainingposts::Training)>, Option<Res<crate::nav::NavGrid>>, Res<crate::seesaw::Boards>, Query<(Option<&crate::costumes::WornCostume>, Option<&crate::simbody::Wearing>)>, Query<(Entity, &GameObject, Option<&crate::visit::LotObject>, Option<&crate::interact::UsedBy>)>, (Res<crate::treehouse::Houses>, Query<(&crate::treehouse::HouseInfo, &crate::treehouse::HouseRules)>, Query<&crate::treehouse::InTreehouse>, Query<&crate::ornaments::KnockedOver>, Res<crate::boardbreaker::Breakers>, Query<(), With<crate::snakecharm::KingCobra>>, (Query<&crate::nectar::Maker>, Query<&crate::nectar::Recipes>, Query<&crate::forums::Posts>, Query<&crate::fireplace::FireColor>, Query<(), With<crate::photos::Memorized>>, Query<(), Or<(With<crate::little::Carried>, With<crate::little::InCrib>)>>, Query<(), With<crate::little::Pregnancy>>, Query<&crate::careercelebs::AutographSeeker>))),
+            (Query<(Entity, &GameObject), Without<crate::visit::LotObject>>, Query<&crate::toycrate::ToyCrate>, Query<&crate::petcarry::HoldingPet>, Query<(), With<crate::petcarry::CarriedPet>>, Res<crate::hopscotch::Courts>, Query<(Entity, &crate::trainingposts::Training)>, Option<Res<crate::nav::NavGrid>>, Res<crate::seesaw::Boards>, Query<(Option<&crate::costumes::WornCostume>, Option<&crate::simbody::Wearing>)>, Query<(Entity, &GameObject, Option<&crate::visit::LotObject>, Option<&crate::interact::UsedBy>)>, (Res<crate::treehouse::Houses>, Query<(&crate::treehouse::HouseInfo, &crate::treehouse::HouseRules)>, Query<&crate::treehouse::InTreehouse>, Query<&crate::ornaments::KnockedOver>, Res<crate::boardbreaker::Breakers>, Query<(), With<crate::snakecharm::KingCobra>>, (Query<&crate::nectar::Maker>, Query<&crate::nectar::Recipes>, Query<&crate::forums::Posts>, Query<&crate::fireplace::FireColor>, Query<(), With<crate::photos::Memorized>>, Query<(), Or<(With<crate::little::Carried>, With<crate::little::InCrib>)>>, Query<(), With<crate::little::Pregnancy>>, Query<&crate::careercelebs::AutographSeeker>, Res<crate::urns::Urns>))),
         ),
     ),
     (members_q, laundry, sides_q, moods_q, locks_q, lot_objects_q, journals_q, klepto_q, fridge_stock, postures, (graves_q, queues_q, cuddles_q, convs, ghosts_q, club_q, unflushed, tv_on, (layout_ui, charities_q), (mood_q, smashed_q, trays_q, easel_q, lamps_q), (can_owners, rummaged, tipped_q, family_homes, coupons, real_estate))): (
@@ -3179,6 +3179,14 @@ fn world_click(
                 // (City hall's "Change Name... ›": their own, or a young child's of theirs,
                 // `cityhall`.)
                 let who = crate::cityhall::renamable((actor, actor_sim), opp_q.2.hour_f(), &family.children(actor_sim.id), company_q.iter().map(|c| (c.0, c.1)));
+                // (The mausoleum's "Manage The Dead ›": urns left there, or taken home, `urns`.)
+                if crate::venues::is_mausoleum(l) {
+                    let list: Vec<(String, ActionKind)> = crate::urns::manage_menu(inv_q.get(actor).ok(), &urns_r).into_iter().map(|(n, ..)| (n, ActionKind::Visit { lot, activity: crate::urns::MANAGE_TASK })).collect();
+                    if !list.is_empty() {
+                        options.push((format!("{} ›", crate::urns::MANAGE), submenu_kind(pie.submenus.len())));
+                        pie.submenus.push((crate::urns::MANAGE.to_string(), list));
+                    }
+                }
                 if let Some((label, list)) = crate::cityhall::menu(l, lot, &who) {
                     options.push((format!("{label} ›"), submenu_kind(pie.submenus.len())));
                     pie.submenus.push((label, list));
@@ -3571,6 +3579,30 @@ fn pie_buttons(
     {
         q.push_player(Action::new(crate::cityhall::CHANGE_NAME, kind.clone(), false));
         commands.entity(a).insert(crate::cityhall::ChangingName(person));
+        return;
+    }
+    // Someone to leave at the mausoleum, or to take home: off there (`urns`).
+    if title == crate::urns::MANAGE
+        && let ActionKind::Visit { .. } = kind
+        && let Some(a) = actor
+    {
+        let (kind, label) = (kind.clone(), label.clone());
+        commands.queue(move |w: &mut World| {
+            let menu = crate::urns::manage_menu(w.get::<crate::inventory::Inventory>(a), w.resource::<crate::urns::Urns>());
+            let Some((_, id, leave)) = menu.into_iter().find(|(n, ..)| *n == label) else { return };
+            w.entity_mut(a).insert(crate::urns::ManagingDead { id, leave });
+            if let Some(mut q) = w.get_mut::<crate::interact::ActionQueue>(a) {
+                q.push_player(Action::new(crate::urns::MANAGE, kind, false));
+            }
+        });
+        return;
+    }
+    // A grave picked up there and then (the game's `PickUpGrave`, `urns`).
+    if let ActionKind::Object { target, .. } = kind
+        && label == crate::urns::PICK_UP
+        && let Some(a) = actor
+    {
+        commands.queue(move |w: &mut World| crate::urns::pick_up(w, a, target));
         return;
     }
     // Something swiped picked to give back: off to the mailbox with it (`klepto`).

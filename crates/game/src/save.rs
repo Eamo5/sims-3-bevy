@@ -606,6 +606,9 @@ pub struct SaveGame {
     /// The household's stakes in the town's rabbit holes (`realestate`).
     #[serde(default)]
     pub real_estate: crate::realestate::RealEstate,
+    /// The household's dead off the lot: in inventories, or the mausoleum (`urns`).
+    #[serde(default)]
+    pub urns: crate::urns::Urns,
     /// Tombstones on the lot, with who lies there.
     #[serde(default)]
     pub graves: Vec<SavedGrave>,
@@ -1108,14 +1111,14 @@ fn save_game(
     ),
     ui: Option<Res<crate::icons::GameUi>>,
     mut notes: ResMut<Notifications>,
-    (story, alarm, (bowls, terrariums), (leftovers, fridge, real_estate), weather, pets, pet_data): (
+    (story, alarm, (bowls, terrariums), (leftovers, fridge, real_estate, urns), weather, pets, pet_data): (
         Res<crate::story::TownStory>,
         Res<crate::appliances::Alarm>,
         (
             Query<(&crate::fishbowl::BowlFish, &Transform), (Without<crate::visit::LotObject>, Without<crate::buyhistory::HistoryHidden>)>,
             Query<(&crate::terrarium::TerrariumPet, &Transform), (Without<crate::visit::LotObject>, Without<crate::buyhistory::HistoryHidden>)>,
         ),
-        (Res<crate::meals::Leftovers>, Res<crate::ingredients::Fridge>, Res<crate::realestate::RealEstate>),
+        (Res<crate::meals::Leftovers>, Res<crate::ingredients::Fridge>, Res<crate::realestate::RealEstate>, Res<crate::urns::Urns>),
         Res<crate::weather::Weather>,
         Query<crate::pets::SavedPetQuery>,
         Res<crate::pets::PetData>,
@@ -1330,6 +1333,7 @@ fn save_game(
         collection: collection.clone(),
         discoveries: discoveries.clone(),
         real_estate: real_estate.clone(),
+        urns: urns.clone(),
         graves: graves
             .iter()
             .map(|(ge, g, tf)| {
@@ -1688,6 +1692,7 @@ pub(crate) fn apply_loaded_game(
     commands.insert_resource(game.collection.clone());
     commands.insert_resource(game.discoveries.clone());
     commands.insert_resource(game.real_estate.clone());
+    commands.insert_resource(game.urns.clone());
     let mut at = game.leftovers_at.clone();
     at.resize(game.leftovers.len(), game.minutes);
     commands.insert_resource(crate::meals::Leftovers(game.leftovers.clone(), at));

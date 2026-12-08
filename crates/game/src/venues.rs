@@ -254,6 +254,12 @@ fn venue_name(lot: &s3formats::world::LotInfo) -> String {
     lot.internal_name.to_ascii_lowercase().replace("amphitheater", "amphi")
 }
 
+/// Whether a lot is the town's mausoleum (`urns`' "Manage The Dead").
+pub fn is_mausoleum(lot: &s3formats::world::LotInfo) -> bool {
+    let n = venue_name(lot);
+    MAUSOLEUM.iter().any(|v| n.contains(v))
+}
+
 /// Whether a lot is a venue with its own menu here (and so none of the plain activities).
 pub fn is_venue(lot: &s3formats::world::LotInfo) -> bool {
     let n = venue_name(lot);

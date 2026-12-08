@@ -2084,6 +2084,8 @@ fn placement(
                 crate::save::note_removed(&mut removed, obj, tf);
             }
             crate::buyhistory::park(&mut commands, source);
+            // (A tombstone keeps who lies there: `urns`.)
+            commands.queue(move |w: &mut World| crate::urns::store_grave(w, source));
         }
         let lost = placing.source.and_then(|(e, _)| worn.get(e).ok()).map(|d| d.0).or(placing.stored.as_ref().map(|s| s.lost)).unwrap_or(0);
         family.0.push(crate::familyinv::stored(objd, design, placing.item.clone(), lost));

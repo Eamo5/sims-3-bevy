@@ -47,6 +47,8 @@ pub enum ItemKind {
     /// A photograph the Sim took (`photos`): its picture, size and style in the key
     /// (`photos::Photo::key`), its title the name.
     Photo,
+    /// A tombstone picked up, as an urn: whose (their id) in the key (`urns`). Not to be sold.
+    Urn,
 }
 
 /// Items of one kind (and, for produce, one quality).
@@ -183,10 +185,11 @@ pub fn stack_picture(
         return crate::photos::image(pictures, images, s).map(|h| (h, None));
     }
     let ui = ui?;
-    if matches!(s.kind, ItemKind::Reward | ItemKind::Object | ItemKind::Keepsake | ItemKind::Coupon | ItemKind::Nectar) {
+    if matches!(s.kind, ItemKind::Reward | ItemKind::Object | ItemKind::Keepsake | ItemKind::Coupon | ItemKind::Nectar | ItemKind::Urn) {
         let name = match s.kind {
             ItemKind::Coupon => "Coupon",
             ItemKind::Nectar => "NectarBottle",
+            ItemKind::Urn => crate::urns::URNSTONE,
             _ => s.key.as_str(),
         };
         let objd = baked?.0.catalog.iter().find(|c| c.instance_name == name)?.objd;
@@ -205,7 +208,7 @@ pub fn stack_picture(
 /// painting, placing a reward.
 pub fn stack_actions(sim: &Sim, s: &Stack) -> Vec<(String, ItemButton)> {
     let mut out = Vec::new();
-    if !matches!(s.kind, ItemKind::Reward | ItemKind::Coupon | ItemKind::Journal) {
+    if !matches!(s.kind, ItemKind::Reward | ItemKind::Coupon | ItemKind::Journal | ItemKind::Urn) {
         out.push((format!("Sell (§{})", s.each()), ItemButton::SellOne));
         if s.count > 1 {
             out.push((format!("Sell All (§{})", s.worth), ItemButton::SellAll));
@@ -246,6 +249,10 @@ pub fn stack_actions(sim: &Sim, s: &Stack) -> Vec<(String, ItemButton)> {
     }
     if matches!(s.kind, ItemKind::Reward | ItemKind::Object) {
         out.push(("Place on the Lot".to_string(), ItemButton::Hang));
+    }
+    // (A tombstone put down again: `urns`.)
+    if s.kind == ItemKind::Urn {
+        out.push((crate::urns::PLACE.to_string(), ItemButton::Hang));
     }
     out
 }
@@ -560,6 +567,7 @@ fn inventory_buttons(
                 // it isn't put down).
                 let object = baked.as_ref().and_then(|b| match s.kind {
                     ItemKind::Reward | ItemKind::Object => b.0.catalog.iter().find(|c| c.instance_name == s.key).map(|c| (c.objd, None)),
+                    ItemKind::Urn => b.0.catalog.iter().find(|c| c.instance_name == crate::urns::URNSTONE).map(|c| (c.objd, None)),
                     ItemKind::Photo => crate::photos::frame(&b.0, &s).map(|o| (o, None)),
                     _ => crate::paintings::object(&b.0.paintings, &s).map(|(o, d)| (o, Some(d))),
                 });

@@ -1792,11 +1792,13 @@ static POOL_LADDER: [InteractionDef; 1] = [InteractionDef {
     ..def("Swim", 60.0, [-6.0, -4.0, -12.0, 0.0, 10.0, 32.0], Pose::Use)
 }];
 static INSECT: [InteractionDef; 1] = [InteractionDef { special: Special::Catch, ..def("Catch", 2.0, [0.0, 0.0, 0.0, 0.0, -1.0, 12.0], Pose::Use) }];
-static TOMBSTONE: [InteractionDef; 3] = [
+static TOMBSTONE: [InteractionDef; 4] = [
     def("Mourn", 20.0, [0.0, 0.0, -2.0, 15.0, 0.0, -10.0], Pose::Stand),
     // (The game's `Urnstone.Engrave` and `ReadEpitaph`: the player's own.)
     InteractionDef { autonomous: false, special: Special::Engrave, ..def("Engrave Epitaph", 1.0, N, Pose::Stand) },
     InteractionDef { autonomous: false, special: Special::ReadEpitaph, ..def("Read Epitaph", 1.0, N, Pose::Stand) },
+    // (`Urnstone.PickUpGrave`: there and then, into their inventory, `urns`.)
+    InteractionDef { autonomous: false, ..def(crate::urns::PICK_UP, 1.0, N, Pose::Stand) },
 ];
 static GRILL: [InteractionDef; 1] = [InteractionDef {
     skill: Some("Cooking"),
@@ -5170,6 +5172,7 @@ pub(crate) fn run_actions(
                                         .or_else(|| (*activity == crate::little::BIRTH_TASK).then_some(&crate::little::HAVE_BABY))
                                         .or_else(|| (*activity == crate::little::ADVICE_TASK).then_some(&crate::little::MEDICAL_ADVICE))
                                         .or_else(|| (*activity == crate::cityhall::CHANGE_NAME_TASK).then_some(&crate::cityhall::CHANGE_NAME_ACT))
+                                        .or_else(|| (*activity == crate::urns::MANAGE_TASK).then_some(&crate::urns::MANAGE_ACT))
                                         .or_else(|| crate::meals::recipe_task(*activity))
                                         .or_else(|| crate::classes::class_task(*activity))
                                         .or_else(|| (crate::skillbooks::BOOK_TASK..crate::skillbooks::BOOK_TASK + 1000).contains(activity).then_some(&crate::skillbooks::BUY_BOOK))

@@ -383,6 +383,10 @@ fn outings(
                 } else {
                     notes.push(format!("{} is home from school.", sim.first));
                 }
+            } else if std::ptr::eq(at.activity, &crate::urns::MANAGE_ACT) {
+                // (An urn left there, or brought home: `urns`.)
+                commands.queue(move |w: &mut World| crate::urns::managed(w, e));
+                notes.push(format!("{} is back from the mausoleum.", sim.first));
             } else if std::ptr::eq(at.activity, &crate::cityhall::CHANGE_NAME_ACT) {
                 // (The name's box: `cityhall`.)
                 commands.queue(move |w: &mut World| crate::cityhall::begin(w, e));

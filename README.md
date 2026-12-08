@@ -2010,7 +2010,15 @@ installation is unreachable.
   yet playable): a ghost holds still while it's talked to, turns to whoever's talking, and comes
   to like them back; it's the same ghost that rises night after night, knowing whom it knew, and
   those who know it well aren't frightened by it any more. Graves, who lies in them, and who
-  their ghosts know (both ways) are kept in saves.
+  their ghosts know (both ways) are kept in saves. By day a ghost rests in its grave, unseen. A
+  tombstone can be picked up there and then ("Pick Up Grave", the game's `Urnstone.PickUpGrave`,
+  not while its ghost is out): it goes into the Sim's inventory as an urn, with who lies there,
+  how they died, their epitaph and whom they knew; from there it's put down again ("Place
+  Grave", on the lot where the player sets it, its ghost rising from it again), or laid to rest
+  in the town's mausoleum ("Manage The Dead ›" there, the game's `Mausoleum.ManageDead`: leave
+  an urn carried, or take one resting there home). A tombstone stored in the family inventory
+  keeps its dead too, and all of it's kept in saves (`GRAVE=1` with `URN_TEST=pick|place|mausoleum`,
+  tests).
 - **Burglars**: some nights a burglar in black slips onto the lot and bags the priciest thing
   in the house. A burglar alarm (or an awake Sim who spots them) calls the police; an officer
   in uniform arrives in the cruiser, and if they catch the burglar with the game's cuffing
