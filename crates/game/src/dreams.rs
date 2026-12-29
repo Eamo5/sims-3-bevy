@@ -281,6 +281,23 @@ fn script_of(baked: Option<&crate::baked::Baked>, k: &s3bake::Key) -> Option<Str
     b.0.catalog_index.get(k).and_then(|i| b.0.catalog.get(*i)).map(|c| c.script.clone())
 }
 
+/// Which of the categories a class of object is in.
+fn categories_of(class: &str, categories: &[s3bake::dnp::DnpCategory]) -> Vec<usize> {
+    categories.iter().enumerate().filter(|(_, c)| of_category(class, c)).map(|(i, _)| i).collect()
+}
+
+/// The dearest thing owned of each category there's something of, from what each thing counts as and
+/// its price.
+fn dearest<'a>(categories: &[s3bake::dnp::DnpCategory], things: impl Iterator<Item = (&'a [usize], i64)>) -> Vec<(String, i64)> {
+    let mut best: Vec<Option<i64>> = vec![None; categories.len()];
+    for (of, price) in things {
+        for &i in of {
+            best[i] = best[i].max(Some(price));
+        }
+    }
+    categories.iter().zip(best).filter_map(|(c, p)| p.map(|p| (c.key.clone(), p))).collect()
+}
+
 /// `Interpolate(v, max, min)`: nothing at the least, all at the most, in between between.
 fn interpolate(v: f32, max: f32, min: f32) -> f32 {
     if max == min {
@@ -879,12 +896,13 @@ fn promise_test(mut sims: Query<&mut crate::wishes::Wishes, With<Dreams>>, on: L
 const NIGHT: f64 = 6.0 * 60.0;
 
 /// Every half hour, each Sim's heartbeat (`kSimHeartbeat`, `kDnPSynchronizeEvent`).
-fn heartbeat(sims: Query<Entity, With<Dreams>>, clock: Res<crate::clock::GameClock>, mut last: Local<f64>, mut out: MessageWriter<DreamEvent>) {
-    if clock.minutes - *last < FULL_UPDATE {
-        return;
+/// (One Sim a frame: all their wishes are gone through for it.)
+fn heartbeat(sims: Query<Entity, With<Dreams>>, clock: Res<crate::clock::GameClock>, (mut last, mut due): (Local<f64>, Local<Vec<Entity>>), mut out: MessageWriter<DreamEvent>) {
+    if clock.minutes - *last >= FULL_UPDATE {
+        *last = clock.minutes;
+        *due = sims.iter().collect();
     }
-    *last = clock.minutes;
-    for e in &sims {
+    if let Some(e) = due.pop() {
         out.write(DreamEvent::new(e, "kSimHeartbeat"));
         out.write(DreamEvent::new(e, "kDnPSynchronizeEvent"));
     }
@@ -907,7 +925,7 @@ fn run_dreams(
     mut play: MessageWriter<crate::sound::PlaySound>,
     (world, family, party, date): (Res<crate::loading::CurrentWorld>, Option<Res<crate::family::Genealogy>>, Option<Res<crate::parties::Party>>, Option<Res<crate::dates::Date>>),
     (plants, mut town): (Query<&crate::gardening::GrowingPlant>, Local<Option<(String, Town)>>),
-    (real, mut last): (Res<Time>, Local<f32>),
+    (real, mut last, mut kinds): (Res<Time>, Local<f32>, Local<HashMap<s3bake::Key, Vec<usize>>>),
 ) {
     let Some(gu) = gu else { return };
     // (When something's happened, else a few times a second: what follows takes in the whole
@@ -935,12 +953,11 @@ fn run_dreams(
     let funds = household.as_ref().map_or(0, |h| h.funds);
     let worth = funds + objects.iter().map(|o| o.price as i64).sum::<i64>();
     // (Each category the household has, and the dearest of it.)
-    let classes: Vec<(String, i64)> = objects.iter().filter_map(|o| script_of(baked.as_deref(), &o.objd).map(|s| (s, o.price as i64))).collect();
-    let owned: Vec<(String, i64)> = data
-        .categories
-        .iter()
-        .filter_map(|c| classes.iter().filter(|(s, _)| of_category(s, c)).map(|(_, p)| *p).max().map(|p| (c.key.clone(), p)))
-        .collect();
+    // (What a kind of object counts as never changes: worked out the first time one's seen.)
+    for o in objects.iter().filter(|_| baked.is_some()) {
+        kinds.entry(o.objd).or_insert_with(|| script_of(baked.as_deref(), &o.objd).map_or_else(Vec::new, |s| categories_of(&s, &data.categories)));
+    }
+    let owned = dearest(&data.categories, objects.iter().map(|o| (kinds.get(&o.objd).map_or(&[][..], |k| k.as_slice()), o.price as i64)));
     // (The town's venues, once a world.)
     if town.as_ref().is_none_or(|(name, _)| *name != world.name) {
         *town = Some((world.name.clone(), Town::of(&world.data)));
@@ -949,6 +966,7 @@ fn run_dreams(
     let grown_plants = plants.iter().filter(|p| !p.dead).count() as u32;
     let prim = |id: u32| data.primitive(id);
     let mut rng = rand::rng();
+    let mut set_up = false;
     for (me, sim, dreams, skills, job, rels, mood, mut wishes, mut moodlets, lifetime) in &mut sims {
         // (Children and older; a Sim new to it, theirs to be armed.)
         if sim.age.is_little() {
@@ -959,6 +977,10 @@ fn run_dreams(
             continue;
         };
         let d = &mut *d;
+        // (One Sim's wishes set up a pass, with every tree to go through; the rest in turn.)
+        if !d.ready && std::mem::replace(&mut set_up, true) {
+            continue;
+        }
         let facts = facts_of(me, &extra, &gdata, &ids, party.as_deref(), date.as_deref(), grown_plants);
         let cx = Ctx { sim, skills, job, rels, mood: mood.0, funds, worth, people: &roster, ids: &ids, owned: &owned, data, facts: &facts, town, family: family.as_deref(), gdata: Some(&gdata) };
         // From a save: as they stood.
@@ -1629,5 +1651,20 @@ mod tests {
         assert!(!of_category("Sims3.Gameplay.Objects.Electronics.Stereo", &tv));
         let shower = s3bake::dnp::DnpCategory { key: "Shower".into(), classes: vec!["Sims3.Gameplay.Objects.Plumbing.IShowerable".into()], ..Default::default() };
         assert!(of_category("Sims3.Gameplay.Objects.Plumbing.ShowerPublic", &shower));
+    }
+}
+
+#[cfg(test)]
+mod owning {
+    use super::*;
+
+    #[test]
+    fn the_dearest_of_each_category_counts_and_those_with_nothing_are_left_out() {
+        let category = |key: &str, class: &str| s3bake::dnp::DnpCategory { key: key.into(), classes: vec![class.into()], ..Default::default() };
+        let all = [category("TV", "Objects.Electronics.TV"), category("Shower", "Objects.Plumbing.IShowerable"), category("Car", "Objects.Vehicles.Car")];
+        let (tv, shower, chair) = (categories_of("Objects.Electronics.TVCheap", &all), categories_of("Objects.Plumbing.ShowerModern", &all), categories_of("Objects.Seating.ChairDining", &all));
+        assert_eq!((tv.as_slice(), shower.as_slice(), chair.len()), (&[0][..], &[1][..], 0));
+        let things = [(tv.as_slice(), 500), (shower.as_slice(), 620), (tv.as_slice(), 3500), (chair.as_slice(), 9000)];
+        assert_eq!(dearest(&all, things.into_iter()), vec![("TV".to_string(), 3500), ("Shower".to_string(), 620)]);
     }
 }
