@@ -572,7 +572,7 @@ fn place_balloons(
             ((head - cam_tf.translation()).dot(cam_tf.forward().as_vec3()) > 0.3).then_some((p, p.distance(q)))
         });
         let Some((at, per_metre)) = shown else {
-            node.display = Display::None;
+            crate::layout::change_node(&mut node, |n| n.display = Display::None);
             continue;
         };
         let t = now - b.born;
@@ -580,11 +580,14 @@ fn place_balloons(
         let pop = 0.55 + 0.45 * (1.0 - (1.0 - pop) * (1.0 - pop));
         let size = (per_metre * 0.85).clamp(46.0, 118.0) * pop;
         let a = anchor(b.kind) * size;
-        node.display = Display::Flex;
-        node.width = Val::Px(size);
-        node.height = Val::Px(size * root_height(b.kind));
-        node.left = Val::Px(at.x - a.x);
-        node.top = Val::Px(at.y - a.y);
+        let height = size * root_height(b.kind);
+        crate::layout::change_node(&mut node, |n| {
+            n.display = Display::Flex;
+            n.width = Val::Px(size);
+            n.height = Val::Px(height);
+            n.left = Val::Px(at.x - a.x);
+            n.top = Val::Px(at.y - a.y);
+        });
         alpha.insert(e, (t / 0.12).min(1.0).min((b.until - now) / 0.35).clamp(0.0, 1.0));
     }
     for (parent, mut img) in &mut parts {

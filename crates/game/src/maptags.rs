@@ -534,12 +534,10 @@ fn place_tags(
         match shown {
             Some(p) if sim.is_some() || opp => movable.push((e, p)),
             Some(p) => {
-                node.display = Display::Flex;
-                node.left = Val::Px(p.x - SIZE * 0.5);
-                node.top = Val::Px(p.y - SIZE * 0.5);
+                put_tag(&mut node, Some(p));
                 placed.push(p);
             }
-            None => node.display = Display::None,
+            None => put_tag(&mut node, None),
         }
     }
     movable.sort_by(|a, b| a.0.cmp(&b.0));
@@ -552,10 +550,22 @@ fn place_tags(
         }
         placed.push(p);
         if let Ok((_, _, mut node, ..)) = tags.get_mut(e) {
-            node.display = Display::Flex;
-            node.left = Val::Px(p.x - SIZE * 0.5);
-            node.top = Val::Px(p.y - SIZE * 0.5);
+            put_tag(&mut node, Some(p));
         }
+    }
+}
+
+/// A tag shown at a place on the screen, or hidden (left alone if it's so already: there are a
+/// good many of them, hidden all the while the map's not up).
+fn put_tag(node: &mut Mut<Node>, at: Option<Vec2>) {
+    match at {
+        Some(p) => crate::layout::change_node(node, |n| {
+            n.display = Display::Flex;
+            n.left = Val::Px(p.x - SIZE * 0.5);
+            n.top = Val::Px(p.y - SIZE * 0.5);
+        }),
+        None if node.display != Display::None => node.display = Display::None,
+        None => {}
     }
 }
 

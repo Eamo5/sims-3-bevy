@@ -180,13 +180,16 @@ fn scrollbars(
         let (start, thumb, _) = scroll_geometry(length, arrow, bar.total, bar.visible, minimum, bar.value);
         let scale = computed.inverse_scale_factor();
         if let Ok(mut n) = nodes.get_mut(bar.thumb) {
-            if bar.vertical {
-                n.top = Val::Px(start * scale);
-                n.height = Val::Px(thumb * scale);
-            } else {
-                n.left = Val::Px(start * scale);
-                n.width = Val::Px(thumb * scale);
-            }
+            let vertical = bar.vertical;
+            change_node(&mut n, |n| {
+                if vertical {
+                    n.top = Val::Px(start * scale);
+                    n.height = Val::Px(thumb * scale);
+                } else {
+                    n.left = Val::Px(start * scale);
+                    n.width = Val::Px(thumb * scale);
+                }
+            });
         }
         for (e, disabled) in [(bar.up, bar.value == 0), (bar.down, bar.value == maximum), (bar.thumb, maximum == 0)] {
             if let Ok(mut b) = buttons.get_mut(e) && b.disabled != disabled {
@@ -253,6 +256,14 @@ pub struct SetIcon(pub Handle<Image>);
 /// game's frames hold them (head and shoulders, nothing outside).
 #[derive(Component, Clone, Copy)]
 pub struct IconOpening(pub [f32; 4]);
+
+/// Changes a node only if that makes it any different: one touched at all has the whole interface
+/// laid out again.
+pub fn change_node(node: &mut Mut<Node>, change: impl FnOnce(&mut Node)) {
+    let mut want = (**node).clone();
+    change(&mut want);
+    node.set_if_neq(want);
+}
 
 /// The node that fills a window this far in from its edges (left, top, right, bottom).
 fn inset_node(inset: [f32; 4]) -> Node {

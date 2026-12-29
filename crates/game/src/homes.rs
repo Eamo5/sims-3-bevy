@@ -42,19 +42,33 @@ fn family_homes(
     world: Option<Res<crate::loading::CurrentWorld>>,
     (town, story, dormant, household): (Option<Res<crate::premade::TownPremades>>, Res<crate::story::TownStory>, Res<crate::household::Dormant>, Option<Res<crate::interact::Household>>),
 ) {
-    if time.elapsed_secs() - *last < 5.0 && !homes.0.is_empty() {
+    // (Sooner while there's nobody listed yet: the town's families may still be loading.)
+    if time.elapsed_secs() - *last < if homes.0.is_empty() { 0.5 } else { 5.0 } {
         return;
     }
     *last = time.elapsed_secs();
     let Some(world) = world else { return };
     let active = household.as_ref().map(|h| h.lot_index);
     let from = active.and_then(|l| world.data.lots.get(l)).map(crate::home::lot_center).unwrap_or_default();
-    let mut list: Vec<(usize, String, f32)> = (0..world.data.lots.len())
-        .filter(|&l| world.data.lots[l].is_residential())
-        .filter_map(|l| family_at(&world, town.as_deref(), &story, &dormant, active, l).map(|f| (l, f.name.clone(), crate::home::lot_center(&world.data.lots[l]).distance(from))))
-        .collect();
+    // (Who's on every lot worked out the once, not again for each.)
+    let mut list: Vec<(usize, String, f32)> = Vec::new();
+    if let Some(town) = town.as_deref() {
+        let occupants = crate::edittown::occupants(&world.data, Some(&*town.0), &story, &dormant.0, active);
+        for (l, lot) in world.data.lots.iter().enumerate() {
+            if Some(l) == active || !lot.is_residential() {
+                continue;
+            }
+            let Some(crate::edittown::Occupant::Town(id)) = occupants.get(&l) else { continue };
+            if let Some(f) = town.0.households.iter().find(|h| h.id == *id) {
+                list.push((l, f.name.clone(), crate::home::lot_center(lot).distance(from)));
+            }
+        }
+    }
     list.sort_by(|a, b| a.2.total_cmp(&b.2));
-    homes.0 = list.into_iter().map(|(l, n, _)| (l, n)).collect();
+    let now: Vec<(usize, String)> = list.into_iter().map(|(l, n, _)| (l, n)).collect();
+    if homes.0 != now {
+        homes.0 = now;
+    }
 }
 
 /// One of a visited family, at home on their lot.

@@ -4223,8 +4223,11 @@ fn update_needs_panel(
     }
     for (bar, mut node, mut bg) in &mut bars {
         let v = motives.0[bar.0];
-        node.width = Val::Percent(((v + 100.0) / 2.0).clamp(2.0, 100.0));
-        bg.0 = motive_color(v);
+        let width = Val::Percent(((v + 100.0) / 2.0).clamp(2.0, 100.0));
+        if node.width != width {
+            node.width = width;
+            bg.0 = motive_color(v);
+        }
     }
 }
 
