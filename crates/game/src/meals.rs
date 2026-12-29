@@ -25,6 +25,7 @@ impl Plugin for MealsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Leftovers>()
             .init_resource::<FridgeKeeps>()
+            .add_systems(Update, read_dishes.run_if(in_state(crate::PlayMode::Live)))
             .add_systems(Update, (fridge_keeps, stuffed).run_if(in_state(crate::PlayMode::Live)))
             .init_resource::<crate::ingredients::Fridge>()
             .add_systems(OnEnter(crate::AppState::InGame), |mut l: ResMut<Leftovers>, mut f: ResMut<crate::ingredients::Fridge>| {
@@ -487,6 +488,27 @@ pub fn cookable(data: &s3bake::GameDataBaked, sim: &Sim, cooking: u32, known: Op
         .collect()
 }
 
+/// The dishes of the meals Sims are to make are read as each is first chosen, and those of what they
+/// take out of the fridge as it's on their plate, not as it's set out.
+fn read_dishes(
+    cooks: Query<(&ActionQueue, Option<&MealPlan>, Option<&Plateful>)>,
+    ui: Option<Res<crate::icons::GameUi>>,
+    data: Res<Baked>,
+    assets: Res<ObjectAssets>,
+    mut ahead: ResMut<crate::objects::Ahead>,
+    mut chosen: Local<std::collections::HashSet<usize>>,
+) {
+    let Some(ui) = ui else { return };
+    for i in cooks.iter().flat_map(|(q, plan, plate)| q.0.iter().filter_map(|a| a.recipe_choice).chain(plan.map(|p| p.0)).chain(plate.map(|p| p.0))) {
+        if chosen.insert(i)
+            && let Some(r) = ui.data.recipes.get(i)
+        {
+            debug!("reading the dishes of {}", r.key);
+            ahead.want(&data.0, &assets, [r.group, r.group_half, r.group_empty, r.single, r.single_half, r.single_empty].into_iter().flatten());
+        }
+    }
+}
+
 /// The food on a plate or platter (its model, a child of the dish).
 #[derive(Component)]
 struct DishFood(Entity);
@@ -498,6 +520,9 @@ fn set_food(commands: &mut Commands, assets: &mut ObjectAssets, ctx: &mut AssetC
         commands.entity(dish).remove::<DishFood>();
     }
     let Some(model) = model else { return };
+    if !assets.has_model(model) {
+        debug!("food only read as it's set out: {model:?}");
+    }
     let parts = assets.model(ctx, model);
     if parts.is_empty() {
         return;

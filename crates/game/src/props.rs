@@ -4,15 +4,14 @@
 //! clips' parent events name the hand slots). Each prop is the game's own object, attached to
 //! that slot joint for as long as the Sim's clip uses it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use bevy::prelude::*;
-use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 
 use crate::{AppState, PlayMode};
 use crate::anim::{ClipLibrary, ClipPlayer};
 use crate::baked::Baked;
-use crate::objects::{AssetCtx, ObjectAssets, ReadAhead, read_ahead};
+use crate::objects::{Ahead, AssetCtx, ObjectAssets};
 use crate::simbody::Skeleton;
 use s3bake::types::Key;
 
@@ -21,8 +20,7 @@ pub struct PropsPlugin;
 impl Plugin for PropsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, hold_props.after(crate::anim::drive_skeletons).run_if(in_state(PlayMode::Live)))
-            .add_systems(OnEnter(AppState::InGame), read_props)
-            .add_systems(Update, ready_props.run_if(in_state(AppState::InGame).and_then(resource_exists::<PropsToReady>)));
+            .add_systems(OnEnter(AppState::InGame), read_props);
     }
 }
 
@@ -152,44 +150,13 @@ pub fn prop_actor(suffix: &str) -> bool {
 #[derive(Component, Default)]
 pub struct HeldProps(Vec<(usize, Entity, usize)>, Option<Entity>, HashMap<usize, bool>);
 
-/// The props' models: being read off the main thread as play begins, then taken in a little a frame,
-/// so that none has to be read as it's first taken in hand.
-#[derive(Resource)]
-enum PropsToReady {
-    Reading(Task<ReadAhead>),
-    Read(ReadAhead),
-}
+/// Food set out whole, that no recipe has the models of.
+const SET_OUT: &[&str] = &["FoodPizza", "FoodBirthdayCake"];
 
-fn read_props(mut commands: Commands, data: Res<Baked>) {
-    let baked = data.0.clone();
-    let task = AsyncComputeTaskPool::get().spawn(async move {
-        let models: HashSet<Key> =
-            baked.catalog.iter().filter(|c| PROPS.iter().any(|(_, o, ..)| *o == c.instance_name)).flat_map(|c| c.models.iter().copied()).collect();
-        read_ahead(&baked, models, [], HashSet::new())
-    });
-    commands.insert_resource(PropsToReady::Reading(task));
-}
-
-fn ready_props(
-    mut commands: Commands,
-    mut waiting: ResMut<PropsToReady>,
-    data: Res<Baked>,
-    mut assets: ResMut<ObjectAssets>,
-    (mut meshes, mut images, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<StandardMaterial>>),
-) {
-    match &mut *waiting {
-        PropsToReady::Reading(task) => {
-            if let Some(read) = block_on(poll_once(task)) {
-                *waiting = PropsToReady::Read(read);
-            }
-        }
-        PropsToReady::Read(read) => {
-            let mut ctx = AssetCtx { baked: &data.0, meshes: &mut meshes, images: &mut images, materials: &mut materials };
-            if assets.take_in(&mut ctx, read) {
-                commands.remove_resource::<PropsToReady>();
-            }
-        }
-    }
+/// The props' models are read as play begins, so that none has to be as it's first taken in hand.
+fn read_props(data: Res<Baked>, assets: Res<ObjectAssets>, mut ahead: ResMut<Ahead>) {
+    let wanted = |name: &str| SET_OUT.contains(&name) || PROPS.iter().any(|(_, o, ..)| *o == name);
+    ahead.want(&data.0, &assets, data.0.catalog.iter().filter(|c| wanted(&c.instance_name)).flat_map(|c| c.models.iter().copied()));
 }
 
 /// A prop in a Sim's hand.

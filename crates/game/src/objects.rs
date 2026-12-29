@@ -167,6 +167,48 @@ pub fn read_ahead(baked: &BakedData, models: impl IntoIterator<Item = Key>, text
     ReadAhead { models, textures: wanted.into_iter().map(|k| (k, cpu_texture(baked, k))).collect() }
 }
 
+/// What's wanted before it's drawn (the props Sims take in hand, a meal's dishes as it's begun):
+/// being read off the main thread, then taken in a little a frame.
+#[derive(Resource, Default)]
+pub struct Ahead {
+    reading: Vec<bevy::tasks::Task<ReadAhead>>,
+    read: Vec<ReadAhead>,
+}
+
+impl Ahead {
+    /// Has these models read, but for those made already.
+    pub fn want(&mut self, baked: &std::sync::Arc<BakedData>, assets: &ObjectAssets, models: impl IntoIterator<Item = Key>) {
+        let models: HashSet<Key> = models.into_iter().filter(|k| !assets.has_model(*k)).collect();
+        if models.is_empty() {
+            return;
+        }
+        let (baked, seen) = (baked.clone(), assets.seen_textures());
+        self.reading.push(bevy::tasks::AsyncComputeTaskPool::get().spawn(async move { read_ahead(&baked, models, [], seen) }));
+    }
+}
+
+pub fn take_in_ahead(
+    mut ahead: ResMut<Ahead>,
+    data: Res<crate::baked::Baked>,
+    mut assets: ResMut<ObjectAssets>,
+    (mut meshes, mut images, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<StandardMaterial>>),
+) {
+    let Ahead { reading, read } = &mut *ahead;
+    reading.retain_mut(|task| match bevy::tasks::block_on(bevy::tasks::poll_once(task)) {
+        Some(r) => {
+            read.push(r);
+            false
+        }
+        None => true,
+    });
+    if let Some(r) = read.last_mut() {
+        let mut ctx = AssetCtx { baked: &data.0, meshes: &mut meshes, images: &mut images, materials: &mut materials };
+        if assets.take_in(&mut ctx, r) {
+            read.pop();
+        }
+    }
+}
+
 /// The textures some parts are drawn with, in any state, that haven't been `seen`.
 fn new_textures(parts: &[CpuPart], seen: &mut HashSet<Key>) -> Vec<Key> {
     parts.iter().flat_map(|p| p.tex.into_iter().chain(p.states.iter().map(|s| s.1))).filter(|k| seen.insert(*k)).collect()

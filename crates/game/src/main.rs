@@ -330,6 +330,8 @@ fn main() {
         .init_state::<AppState>()
         .add_sub_state::<PlayMode>()
         .init_resource::<objects::ObjectAssets>()
+        .init_resource::<objects::Ahead>()
+        .add_systems(Update, objects::take_in_ahead.run_if(in_state(AppState::InGame)))
         .insert_resource(ClearColor(Color::srgb(0.53, 0.70, 0.90)))
         .add_plugins((
             data::DataPlugin,
