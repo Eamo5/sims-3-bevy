@@ -160,6 +160,8 @@ struct Shot {
     staged: Option<(Transform, Visibility)>,
     /// The frame the camera was pointed.
     aimed: Option<u8>,
+    /// Taken from where they're facing though their face can't be seen, having been tried often enough.
+    anyhow: bool,
 }
 
 /// How far the camera may end up from where it belongs (metres) for a picture to be good, and for
@@ -364,17 +366,19 @@ fn take_portraits(
             // A staged Sim's pose settles under the world first.
             None if shot.staged.is_none() || shot.frame >= 3 => {
                 let e = shot.sim;
+                shot.anyhow = !portraits.pictured.contains(&e) && portraits.missed.get(&e).is_some_and(|m| m.1 >= ENOUGH_MISSES);
                 let aim = sims.get(e).ok().and_then(|(sim, _, tf, skel, _)| {
                     let head = skel.rig.bones.iter().position(|b| b.name == "b__Head__").and_then(|i| joints.get(skel.joints[i]).ok())?;
                     // (Babies are pictured lying in their cribs, and toddlers crawling about
                     // facing the way they go.)
-                    let face = facing(skel, &joints, head.translation(), tf.rotation()).or(sim.age.is_little().then(|| tf.rotation()))?;
+                    let face = facing(skel, &joints, head.translation(), tf.rotation()).or((sim.age.is_little() || shot.anyhow).then(|| tf.rotation()))?;
                     Some((sim.age.is_little(), head.translation(), face))
                 });
                 let img = portraits.images.contains_key(&e).then(|| portraits.spare(&mut images, e));
                 // (Not mid-crouch: if the head isn't up where it belongs, try again later.)
-                let patient = portraits.pictured.contains(&e) || portraits.missed.get(&e).is_none_or(|m| m.1 < ENOUGH_MISSES);
+                let patient = !shot.anyhow;
                 let standing = sims.get(e).ok().map(|(sim, anim, tf, _, _)| (sim.age, tf.translation().y, anim.pose == Pose::Sit));
+                let head_up = aim.zip(standing).map(|((_, head, _), (_, root_y, _))| head.y - root_y);
                 let aim = aim.filter(|(_, head, _)| match standing {
                     Some((age, root_y, sitting)) => {
                         let tall = match age {
@@ -385,12 +389,14 @@ fn take_portraits(
                             _ => 1.35,
                         };
                         // (Sitting down, they're as well pictured as standing, only lower.)
-                        head.y - root_y >= tall || (sitting || !patient || shot.staged.is_some()) && head.y - root_y >= tall * 0.6
+                        // (Tried often enough, they're taken low down: in the bath, or on their knees.)
+                        let up = head.y - root_y;
+                        up >= tall || (sitting || shot.staged.is_some()) && up >= tall * 0.6 || !patient && up >= tall * 0.3
                     }
                     None => false,
                 });
                 if aim.is_none() && img.is_some() {
-                    debug!("portrait of {}: face not to be seen (head and pose {standing:?})", sims.get(e).map_or("?", |s| s.0.first.as_str()));
+                    debug!("portrait of {}: face not to be seen (head {head_up:.2?} m up, {:?}, staged {}, anyhow {})", sims.get(e).map_or("?", |s| s.0.first.as_str()), sims.get(e).ok().map(|s| s.1.pose), shot.staged.is_some(), shot.anyhow);
                     // Back in the queue, and anyone staged goes back.
                     if let Some((tf, vis)) = shot.staged {
                         commands.entity(shot.sim).insert((tf, vis)).remove::<Staged>();
@@ -446,7 +452,7 @@ fn take_portraits(
                     let head = skel.rig.bones.iter().position(|b| b.name == "b__Head__").and_then(|i| joints.get(skel.joints[i]).ok())?;
                     // (Babies are pictured lying in their cribs, and toddlers crawling about
                     // facing the way they go.)
-                    let face = facing(skel, &joints, head.translation(), tf.rotation()).or(sim.age.is_little().then(|| tf.rotation()))?;
+                    let face = facing(skel, &joints, head.translation(), tf.rotation()).or((sim.age.is_little() || shot.anyhow).then(|| tf.rotation()))?;
                     Some((sim.age.is_little(), head.translation(), face))
                 });
                 if let Some((eye, face, dist)) = aim.map(|(little, head, rot)| eye_for(head, rot, little)).or_else(|| pet_target(shot.sim)) {
@@ -474,7 +480,7 @@ fn take_portraits(
                 // as high as it was put (a Sim can turn to something, or set off, mid-shot).
                 let good = sims.get(shot.sim).ok().and_then(|(sim, _, tf, skel, _)| {
                     let head = skel.rig.bones.iter().position(|b| b.name == "b__Head__").and_then(|i| joints.get(skel.joints[i]).ok())?.translation();
-                    let rot = facing(skel, &joints, head, tf.rotation()).or(sim.age.is_little().then(|| tf.rotation()))?;
+                    let rot = facing(skel, &joints, head, tf.rotation()).or((sim.age.is_little() || shot.anyhow).then(|| tf.rotation()))?;
                     let (eye, ..) = eye_for(head, rot, sim.age.is_little());
                     let off = cam_tf.translation.distance(eye);
                     if off >= STEADY {
@@ -484,7 +490,11 @@ fn take_portraits(
                 }).or_else(|| pet_target(shot.sim).map(|(eye, ..)| cam_tf.translation.distance(eye)));
                 let first = !portraits.pictured.contains(&shot.sim);
                 let before = portraits.retake.get(&shot.sim).map_or(0, |r| r.1);
-                let came_out = judge(good, first);
+                // (One taken anyhow will only do for now.)
+                let came_out = match judge(good, first) {
+                    Picture::Good if shot.anyhow => Picture::ForNow,
+                    p => p,
+                };
                 debug!("portrait of {}: {came_out:?}, {} more waiting", sims.get(shot.sim).map_or("a pet", |s| s.0.first.as_str()), portraits.queue.len());
                 if came_out != Picture::Spoilt {
                     portraits.pictured.insert(shot.sim);
@@ -527,7 +537,7 @@ fn take_portraits(
                 portraits.queue.push_back(e);
                 continue;
             }
-            portraits.busy = Some(Shot { sim: e, frame: 0, aimed_at: 0.0, staged: None, aimed: None });
+            portraits.busy = Some(Shot { sim: e, frame: 0, aimed_at: 0.0, staged: None, aimed: None, anyhow: false });
             break;
         }
         let (Ok((sim, anim, _, _, vis)), Ok((tf, visibility, driving, walking))) = (sims.get(e), placed.get(e)) else {
@@ -565,7 +575,7 @@ fn take_portraits(
             debug!("staging portrait of {}: world position {:?}", sim.first, tf.translation);
             commands.entity(e).insert((Transform { translation: tf.translation - Vec3::Y * UNDERGROUND, ..tf }, Visibility::Visible, Staged { original: tf }));
         }
-        portraits.busy = Some(Shot { sim: e, frame: 0, aimed_at: 0.0, staged, aimed: None });
+        portraits.busy = Some(Shot { sim: e, frame: 0, aimed_at: 0.0, staged, aimed: None, anyhow: false });
         break;
     }
 }
