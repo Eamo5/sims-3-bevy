@@ -6368,27 +6368,22 @@ pub(crate) fn run_actions(
                                             commands.entity(*target).try_insert(crate::little::Bedtime);
                                         }
                                         SocialEffect::Fight => {
-                                            // The stronger and braver usually win.
-                                            let them = who.get(target).map(|w| w.0.clone());
-                                            let traits = |s: &Sim| {
-                                                [crate::life::Trait::Athletic, crate::life::Trait::Brave].iter().filter(|t| s.traits.contains(t)).count() as f32 * 0.12
-                                                    - if s.traits.contains(&crate::life::Trait::Coward) { 0.15 } else { 0.0 }
-                                            };
-                                            let p = 0.5 + skills.level("Athletic") as f32 * 0.035 + traits(sim) - them.as_ref().map_or(0.0, traits);
-                                            let won = rand::rng().random_bool(p.clamp(0.1, 0.9) as f64);
-                                            let (winner, loser) = if won { (me, *target) } else { (*target, me) };
-                                            let fought = *target;
-                                            commands.queue(move |w: &mut World| crate::dreams::social(w, me, fought, "Fight", true, Some(won)));
-                                            let (wn, ln) = if won { (sim.first.clone(), tname.clone()) } else { (tname.clone(), sim.first.clone()) };
-                                            notes.push(format!("{wn} won the fight with {ln}!"));
-                                            let now = clock.minutes;
-                                            for (e, kind) in [(winner, crate::life::MoodletKind::Pumped), (loser, crate::life::MoodletKind::Embarrassed)] {
-                                                commands.entity(e).queue_silenced(move |mut w: EntityWorldMut| {
-                                                    if let Some(mut m) = w.get_mut::<crate::life::Moodlets>() {
+                                            // (Who wins, as the game's tuning has it: `fights`.)
+                                            let (fought, now) = (*target, clock.minutes);
+                                            commands.queue(move |w: &mut World| {
+                                                let chance = crate::fights::win_chance(&crate::fights::Fighter::of(w, me), &crate::fights::Fighter::of(w, fought));
+                                                let won = rand::rng().random_bool(chance);
+                                                crate::dreams::social(w, me, fought, "Fight", true, Some(won));
+                                                let (winner, loser) = if won { (me, fought) } else { (fought, me) };
+                                                let name = |w: &World, e: Entity| w.get::<Sim>(e).map_or_else(String::new, |s| s.first.clone());
+                                                let words = format!("{} won the fight with {}!", name(w, winner), name(w, loser));
+                                                w.resource_mut::<Notifications>().push(words);
+                                                for (e, kind) in [(winner, crate::life::MoodletKind::Pumped), (loser, crate::life::MoodletKind::Embarrassed)] {
+                                                    if let Some(mut m) = w.get_mut::<crate::life::Moodlets>(e) {
                                                         m.add(kind, now);
                                                     }
-                                                });
-                                            }
+                                                }
+                                            });
                                         }
                                         SocialEffect::Apologize => {
                                             notes.push(format!("{} apologized to {}.", sim.first, tname));

@@ -584,23 +584,34 @@ fn run_about(
 #[allow(clippy::too_many_arguments)]
 fn call_firefighters(
     clock: Res<GameClock>,
-    fires: Query<(), With<Fire>>,
-    alarms: Query<&GameObject>,
-    data: Res<crate::baked::Baked>,
+    fires: Query<&Transform, With<Fire>>,
+    alarms: Query<(Entity, &GameObject, &Transform, Has<crate::alarms::Sounding>), Without<crate::visit::LotObject>>,
+    (data, building, mut commands): (Res<crate::baked::Baked>, Option<Res<crate::building::ActiveBuilding>>, Commands),
+    mut rang: Local<std::collections::HashSet<Entity>>,
     mut dept: ResMut<FireDepartment>,
     members: Query<&Sim, With<HouseholdMember>>,
     mut notes: ResMut<Notifications>,
 ) {
     if fires.is_empty() {
         dept.unreported_since = None;
+        rang.clear();
         return;
+    }
+    // The smoke detectors in a burning room go off, once each (the game's `CheckForSmokeDetector`).
+    let burning: Vec<_> = fires.iter().map(|f| crate::alarms::room_of(building.as_deref(), f.translation)).collect();
+    let mut alarm = false;
+    for (e, o, tf, _) in alarms.iter().filter(|a| !a.3) {
+        let detector = data.0.catalog_entry(&o.objd).and_then(|c| crate::alarms::Kind::of(&c.script)) == Some(crate::alarms::Kind::Smoke);
+        if detector && burning.contains(&crate::alarms::room_of(building.as_deref(), tf.translation)) && rang.insert(e) {
+            commands.entity(e).insert(crate::alarms::Sounding { kind: crate::alarms::Kind::Smoke, until: Some(clock.minutes + crate::alarms::SMOKE_MINUTES) });
+            alarm = true;
+        }
     }
     // (NO_FIRE_DEPT=1, tests: no one comes.)
     if dept.called.is_some() || std::env::var_os("NO_FIRE_DEPT").is_some() {
         return;
     }
     let since = *dept.unreported_since.get_or_insert(clock.minutes);
-    let alarm = alarms.iter().any(|o| data.0.catalog.iter().any(|c| c.objd == o.objd && c.script.contains("SmokeDetector")));
     if alarm {
         dept.called = Some(clock.minutes);
         notes.push("The smoke alarm went off and called the fire department!");

@@ -1,6 +1,6 @@
 //! Disturbances, as the game's `ReactToDisturbance` has them. A TV on or a stereo playing in the
 //! room of a Sim asleep, a dishwasher running near them there (`dishwasher`: those awake pull a
-//! face at it, `BadNoise`), or a baby or toddler crying there, wakes them with a Rude Awakening (not
+//! face at it, `BadNoise`), an alarm going off anywhere about the house (`alarms`), or a baby or toddler crying there, wakes them with a Rude Awakening (not
 //! a Heavy Sleeper): they get up, and turn the TV or stereo off. A baby or toddler of the
 //! household crying at home gives those about Crying Baby while it cries (the game's buff
 //! refreshes every few minutes it hears them). A Light Sleeper wakes, too, to a conversation in
@@ -60,7 +60,8 @@ fn disturb(
     mut last: Local<f32>,
     clock: Res<crate::clock::GameClock>,
     building: Option<Res<crate::building::ActiveBuilding>>,
-    noisy: Query<(Entity, &Transform, &GameObject), Or<(With<crate::effects::TvOn>, With<crate::music::StereoOn>, With<crate::dishwasher::Noisy>)>>,
+    noisy: Query<(Entity, &Transform, &GameObject), Or<(With<crate::effects::TvOn>, With<crate::music::StereoOn>, With<crate::dishwasher::Noisy>, With<crate::alarms::Sounding>)>>,
+    alarms: Query<(), With<crate::alarms::Sounding>>,
     mut heard: Local<std::collections::HashSet<(Entity, Entity)>>,
     littles: Query<(Entity, &Transform, &Sim, Option<&crate::anim::ActionClip>), With<HouseholdMember>>,
     objects: Query<&GameObject>,
@@ -85,7 +86,8 @@ fn disturb(
     // The noise makers on, and the little ones crying (their crying clips).
     let noises: Vec<(Entity, Vec3, ObjectKind)> = noisy.iter().map(|(e, tf, o)| (e, tf.translation, o.kind)).collect();
     // (A dishwasher's heard only near it in its room; once quiet, it's not been heard.)
-    let reaches = |n: &(Entity, Vec3, ObjectKind), at: Vec3| same_room(at, n.1) && (n.2 != ObjectKind::Dishwasher || at.distance(n.1) <= crate::dishwasher::NOISE_RADIUS);
+    // (An alarm, all over the house: `alarms`.)
+    let reaches = |n: &(Entity, Vec3, ObjectKind), at: Vec3| if alarms.contains(n.0) { at.distance(n.1) <= crate::alarms::HEARD } else { same_room(at, n.1) && (n.2 != ObjectKind::Dishwasher || at.distance(n.1) <= crate::dishwasher::NOISE_RADIUS) };
     heard.retain(|(d, _)| noises.iter().any(|n| n.0 == *d));
     let crying: Vec<(Entity, Vec3)> = littles
         .iter()
@@ -145,10 +147,10 @@ fn disturb(
         // (Awake by a dishwasher running, the first time: a face pulled at it, the game's
         // `BadNoise`.)
         if !asleep(&queue)
-            && let Some(d) = noises.iter().find(|n| n.2 == ObjectKind::Dishwasher && reaches(n, at))
+            && let Some(d) = noises.iter().find(|n| (n.2 == ObjectKind::Dishwasher || alarms.contains(n.0)) && reaches(n, at))
             && heard.insert((d.0, me))
         {
-            debug!("{} minds the dishwasher's noise", sim.first);
+            debug!("{} minds the noise", sim.first);
             commands.entity(me).insert(crate::reactions::Pending::new(&["BadNoise"], Some(d.1), clock.minutes + 30.0));
         }
         // A little one of theirs crying at home.

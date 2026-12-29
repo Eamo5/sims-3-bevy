@@ -2039,10 +2039,22 @@ installation is unreachable.
   they died, with a mind of their own; once the opportunity's done it costs §3000 the next time
   (`kGhostRestorationCost`), greyed without the money or with the household full
   (`URN_TEST=restore`).
-- **Burglars**: some nights a burglar in black slips onto the lot and bags the priciest thing
-  in the house. A burglar alarm (or an awake Sim who spots them) calls the police; an officer
-  in uniform arrives in the cruiser, and if they catch the burglar with the game's cuffing
-  animation, the loot goes back where it was.
+- **Burglars**, as the game's `BurglarSituation` and `PoliceSituation`: some nights a burglar in
+  black slips onto the lot, his sting heard and the game back at normal speed, and bags the
+  priciest thing in the house. A burglar alarm goes off when he's in its room (or within ten
+  metres of it, both out of doors): its light turns red (the model's own `redLightOn` state) and
+  flashes, it's heard and wakes everyone within thirty metres, the police are called, and he runs
+  to it and panics there for up to forty minutes, then makes off. The household react when he's
+  within twenty-five metres: Cowards faint, the Brave (even asleep) run up and fight him, the
+  rest run up and panic, and one awake calls the police. An officer in uniform arrives in the
+  cruiser, fights him unless he's beaten already, and cuffs him with the game's animation; the
+  loot goes back where it was, with a §500 reward if it was one of the household who beat him.
+  Should he beat the officer, he's away with it (`--do Burglar`, `BURGLAR_CAM=<distance>`,
+  `BURGLAR_FIGHT=win|lose`, tests).
+- **Who wins a fight** (any Fight, a burglar's too) is the game's `DecideWinnerOfFight`: a martial
+  artist beats anyone who isn't, a Loser loses, a Body Builder wins; else it's even, tipped 8% for
+  each level of Athletic between them, 40% by a Brave, Evil or Mean-Spirited fighter, and 25% for
+  the police.
 - **Traffic**: the game's cars (sedans, hatchbacks, pickups, vans, sports cars) drive the
   town's roads around the camera, keeping right along the world's own road graph and turning
   at its intersections; the school bus, the carpool and taxis pull up at the curb to take Sims

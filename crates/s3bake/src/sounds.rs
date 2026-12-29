@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::bake::{BakeRoot, Progress, par_map};
 use crate::pack::{PackReader, PackWriter, write_value};
 
-pub const SOUNDS_VERSION: u32 = 33;
+pub const SOUNDS_VERSION: u32 = 34;
 
 /// Sample file formats in `sounds.pack`.
 pub const FORMAT_MP3: u8 = 0;
@@ -108,6 +108,11 @@ pub const EXTRA_SOUNDS: &[&str] = &[
     "snake_pungi_med_lp",
     "snake_pungi_exp_lp",
     "snake_vox_trans_appear",
+    // A burglar come, and the burglar and smoke alarms going off (their effects' sounds).
+    "sting_burglar_arrive",
+    "fx_burglar_alarm",
+    "fx_fire_alarm",
+    "fx_fire_alarm01",
     // A nectar maker pressing its fruit.
     "nectar_maker_proc_lp",
     // A photo taken: a phone's, and a camera's (cheap, middling, expensive).
