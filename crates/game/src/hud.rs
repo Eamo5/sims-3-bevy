@@ -422,11 +422,20 @@ struct HudButton;
 #[derive(Component)]
 pub struct FpsText;
 
-fn update_fps(time: Res<Time>, mut avg: Local<f32>, mut q: Query<&mut Text, With<FpsText>>, (mut logged, mut shown): (Local<f32>, Local<f32>)) {
+fn update_fps(time: Res<Time>, mut avg: Local<f32>, mut q: Query<&mut Text, With<FpsText>>, (mut logged, mut shown): (Local<f32>, Local<f32>), nodes: Query<(&Node, &InheritedVisibility, Ref<Node>)>, (roots, kids): (Query<(Entity, Option<&crate::layout::UiWin>, &InheritedVisibility), (With<Node>, Without<ChildOf>)>, Query<&Children>)) {
     // (FPS_LOG=1: the frame rate in the log every few seconds, for comparing runs.)
     if std::env::var("FPS_LOG").is_ok() && time.elapsed_secs() - *logged > 3.0 && *avg > 0.0 {
         *logged = time.elapsed_secs();
         info!("fps {:.1} at {:.0}s", 1.0 / *avg, time.elapsed_secs());
+        // (And how much of an interface there is to lay out: all of it, what's seen, what's put away
+        // without a place kept for it, and what changed this frame.)
+        let count = |f: &dyn Fn(&(&Node, &InheritedVisibility, Ref<Node>)) -> bool| nodes.iter().filter(|n| f(n)).count();
+        info!("interface: {} pieces, {} seen, {} set aside, {} changed", nodes.iter().count(), count(&|n| n.1.get()), count(&|n| n.0.display == Display::None), count(&|n| n.2.is_changed()));
+        // (And the windows with the most in them, by their ids in the layouts.)
+        let mut sizes: Vec<(usize, u32, bool)> = roots.iter().map(|(e, w, v)| (kids.iter_descendants(e).count(), w.map_or(0, |w| w.0), v.get())).collect();
+        sizes.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        let top: Vec<String> = sizes.iter().take(16).map(|(n, id, seen)| format!("{id:08x}:{n}{}", if *seen { "" } else { " hidden" })).collect();
+        info!("interface: {} windows, the biggest {}", sizes.len(), top.join(", "));
     }
     let dt = time.delta_secs().max(1e-4);
     *avg = if *avg == 0.0 { dt } else { *avg * 0.95 + dt * 0.05 };
