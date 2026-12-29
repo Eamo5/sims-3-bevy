@@ -3,6 +3,7 @@
 //! adults, a new trait; elders eventually pass away.
 
 use bevy::prelude::*;
+use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use rand::Rng;
 use rand::seq::IndexedRandom;
 
@@ -19,7 +20,7 @@ impl Plugin for AgingPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AgingDay>()
             .add_systems(OnEnter(crate::AppState::Loading), reset_aging_day)
-            .add_systems(Update, (initialize_aging, lifefruit, daily_aging, grow_up_now, rebuild_bodies).chain().after(crate::save::apply_loaded_game).run_if(in_state(PlayMode::Live)));
+            .add_systems(Update, (initialize_aging, lifefruit, daily_aging, grow_up_now, rebuild_bodies, finish_bodies).chain().after(crate::save::apply_loaded_game).run_if(in_state(PlayMode::Live)));
     }
 }
 
@@ -465,26 +466,23 @@ fn grow_up_now(
     }
 }
 
-/// Gives Sims who had a birthday the body of their new age.
-#[allow(clippy::too_many_arguments)]
+/// A Sim's new body being put together, off the main thread (another change of clothes before it's
+/// done takes its place).
+#[derive(Component)]
+struct BodyInTheMaking(Task<Option<crate::simbody::SimModelCpu>>);
+
+/// Starts on the new bodies of Sims who had a birthday or changed clothes.
 fn rebuild_bodies(
     mut commands: Commands,
     sims: Query<
-        (Entity, &Sim, &Children, Option<&crate::simbody::Wearing>, Option<&crate::careers::Job>, Option<&crate::simbody::ServiceUniform>, (Has<crate::supernatural::WolfForm>, Option<&crate::costumes::WornCostume>, Option<&crate::interact::Skills>, Option<&crate::simbody::UniformOn>)),
-        With<NeedsNewBody>,
+        (Entity, &Sim, Option<&crate::simbody::Wearing>, Option<&crate::careers::Job>, Option<&crate::simbody::ServiceUniform>, (Has<crate::supernatural::WolfForm>, Option<&crate::costumes::WornCostume>, Option<&crate::interact::Skills>, Option<&crate::simbody::UniformOn>)),
+        (With<NeedsNewBody>, With<Children>),
     >,
-    parts: Query<(), With<crate::simbody::SimModelPart>>,
     data: Option<Res<crate::baked::Baked>>,
     cas: Option<Res<crate::simbody::CasData>>,
-    (mut meshes, mut images, mut mats): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<StandardMaterial>>),
-    (mut skin_mats, mut bindposes, mut textures): (
-        ResMut<Assets<crate::simbody::SimSkinMaterial>>,
-        ResMut<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>,
-        ResMut<crate::simbody::SimTextures>,
-    ),
 ) {
     let (Some(data), Some(cas)) = (data, cas) else { return };
-    for (e, sim, children, wearing, job, service, (wolf, costume, skills, uniform_on)) in &sims {
+    for (e, sim, wearing, job, service, (wolf, costume, skills, uniform_on)) in &sims {
         commands.entity(e).remove::<NeedsNewBody>();
         let kind = wearing.map_or(crate::simbody::OutfitKind::Everyday, |w| w.0);
         let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(sim.look);
@@ -508,7 +506,29 @@ fn rebuild_bodies(
             crate::supernatural::wolf_outfit(&cas, sim, &mut outfit);
         }
         debug!("{} dressed ({kind:?}): {:?}, hair {:?}", sim.first, outfit.body.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), outfit.hair.as_ref().map(|h| h.name.as_str()));
-        let Some(model) = crate::simbody::build_sim_model(&data.0, &cas, sim, &outfit, crate::simbody::tone_of(sim)) else { continue };
+        let (baked, cas, sim) = (data.0.clone(), cas.clone(), sim.clone());
+        let task = AsyncComputeTaskPool::get().spawn(async move { crate::simbody::build_sim_model(&baked, &cas, &sim, &outfit, crate::simbody::tone_of(&sim)) });
+        commands.entity(e).insert(BodyInTheMaking(task));
+    }
+}
+
+/// Puts Sims in their new bodies as they're done, one a frame; they keep the old one till then.
+#[allow(clippy::type_complexity)]
+fn finish_bodies(
+    mut commands: Commands,
+    mut sims: Query<(Entity, &mut BodyInTheMaking, &Children)>,
+    parts: Query<(), With<crate::simbody::SimModelPart>>,
+    (mut meshes, mut images, mut mats): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<StandardMaterial>>),
+    (mut skin_mats, mut bindposes, mut textures): (
+        ResMut<Assets<crate::simbody::SimSkinMaterial>>,
+        ResMut<Assets<bevy::mesh::skinning::SkinnedMeshInverseBindposes>>,
+        ResMut<crate::simbody::SimTextures>,
+    ),
+) {
+    for (e, mut making, children) in &mut sims {
+        let Some(done) = block_on(poll_once(&mut making.0)) else { continue };
+        commands.entity(e).remove::<BodyInTheMaking>();
+        let Some(model) = done else { continue };
         for c in children.iter() {
             if parts.get(c).is_ok() {
                 commands.entity(c).try_despawn();
@@ -530,5 +550,6 @@ fn rebuild_bodies(
                 e.insert(crate::anim::ClipPlayer::default());
             }
         });
+        break;
     }
 }
