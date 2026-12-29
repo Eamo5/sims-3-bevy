@@ -2008,7 +2008,8 @@ installation is unreachable.
   until it's mended), and Sims nearby panic with the game's
   fire animations. Anyone caught in the flames burns, in flames head to foot, dashing about in
   a panic (the game's on-fire run) between bouts of flailing: they may stop, drop and roll, or die
-  (the Grim Reaper comes). A smoke alarm calls the fire department at once (otherwise someone
+  (the Grim Reaper comes). A smoke alarm in the burning room goes off for
+  ten minutes, heard all over the house, and calls the fire department at once (otherwise someone
   phones a little later), and a firefighter in uniform arrives by fire truck to put out each
   fire with the extinguisher. Once five are burning (the game's `kNumberOfFiresForWatchFire`,
   tuned), the town comes to watch (`FireSource.WatchFire`: anyone within sixty metres, once
