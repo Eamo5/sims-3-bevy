@@ -27,8 +27,8 @@ pub(crate) struct CatalogueControls;
 
 impl Plugin for BuyHudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(PlayMode::Live), spawn_buy_hud.after(crate::buy::reset_buy_mode))
-            .add_systems(Update, (show, catalogue_controls.in_set(CatalogueControls), collection_controls, tools, inventory_controls, fill_catalogue, preview_panel).chain().after(crate::hud::pointer_over_ui).before(crate::buyhistory::update).run_if(in_state(PlayMode::Live)).run_if(resource_exists::<BuyHud>));
+        // (Made as Build or Buy is first opened: `buildhud::open_screens`.)
+        app.add_systems(Update, (show, catalogue_controls.in_set(CatalogueControls), collection_controls, tools, inventory_controls, fill_catalogue, preview_panel).chain().after(crate::hud::pointer_over_ui).before(crate::buyhistory::update).run_if(in_state(PlayMode::Live)).run_if(resource_exists::<BuyHud>));
     }
 }
 
@@ -277,7 +277,7 @@ struct RoomPick(usize);
 struct PresetCell;
 
 #[allow(clippy::too_many_arguments)]
-fn spawn_buy_hud(mut commands: Commands, ui: Option<ResMut<UiAssets>>, (mut images, mut fonts): (ResMut<Assets<Image>>, ResMut<Assets<Font>>), old: Option<Res<BuyHud>>, mut buy: ResMut<BuyMode>) {
+pub(crate) fn spawn_buy_hud(mut commands: Commands, ui: Option<ResMut<UiAssets>>, (mut images, mut fonts): (ResMut<Assets<Image>>, ResMut<Assets<Font>>), old: Option<Res<BuyHud>>, mut buy: ResMut<BuyMode>) {
     let Some(mut ui) = ui else { return };
     if !crate::livehud::active(Some(&ui)) || ui.layout("Buy").is_none() {
         return;
@@ -582,6 +582,13 @@ fn collection_controls(
         {
             b.disabled = off;
         }
+    }
+}
+
+impl BuyHud {
+    /// The screen's own window.
+    pub(crate) fn root(&self) -> Option<Entity> {
+        self.s.root
     }
 }
 

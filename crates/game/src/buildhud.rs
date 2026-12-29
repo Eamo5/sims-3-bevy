@@ -13,13 +13,51 @@ pub struct BuildHudPlugin;
 
 impl Plugin for BuildHudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(PlayMode::Live), (spawn, crate::buildcatalog::spawn).chain().after(crate::buy::reset_buy_mode))
+        app.add_systems(OnEnter(PlayMode::Live), put_away_screens)
+            .add_systems(Update, open_screens.before(crate::buyhud::show).before(crate::buy::buy_buttons).run_if(in_state(PlayMode::Live)).run_if(screens_wanted))
             .add_systems(Update, (controls, show, curve_panel).chain().after(crate::buyhud::show).before(crate::buyhistory::update)
                 .run_if(in_state(PlayMode::Live)).run_if(resource_exists::<BuildHud>))
             .add_systems(Update, (crate::buildcatalog::controls, crate::buildcatalog::draw).chain().after(show).before(crate::buyhistory::update)
                 .run_if(in_state(PlayMode::Live)).run_if(resource_exists::<crate::buildcatalog::BuildCatalog>))
             .add_systems(PreUpdate, crate::buildcatalog::probe.after(bevy::ui::UiSystems::Focus).run_if(in_state(PlayMode::Live)).run_if(resource_exists::<crate::buildcatalog::BuildCatalog>));
     }
+}
+
+/// Whether Build or Buy is open without its screens made yet.
+fn screens_wanted(buy: Res<BuyMode>, ui: Option<Res<UiAssets>>, hud: Option<Res<BuildHud>>) -> bool {
+    buy.active && ui.is_some() && hud.is_none()
+}
+
+/// The Build and Buy screens, made as either is first opened. (They're nearly half of all the
+/// interface's pieces, every one of them gone over each frame, seen or not.)
+fn open_screens(world: &mut World) {
+    let began = std::time::Instant::now();
+    let made = world
+        .run_system_cached(crate::buyhud::spawn_buy_hud)
+        .and_then(|_| world.run_system_cached(spawn))
+        .and_then(|_| world.run_system_cached(crate::buildcatalog::spawn))
+        .and_then(|_| world.run_system_cached(crate::buildobjects::spawn));
+    if made.is_err() {
+        warn!("the Build and Buy screens couldn't be made");
+    }
+    // (Whatever was drawn without them, drawn again.)
+    world.resource_mut::<BuyMode>().dirty = true;
+    info!("the Build and Buy screens made in {:.0} ms", began.elapsed().as_secs_f32() * 1000.0);
+}
+
+/// A game begun: the last one's screens gone, to be made afresh.
+fn put_away_screens(mut commands: Commands, hud: Option<Res<BuildHud>>) {
+    if let Some(root) = hud.and_then(|h| h.puck.root) {
+        commands.entity(root).try_despawn();
+    }
+    commands.queue(|w: &mut World| {
+        if let Some(root) = w.remove_resource::<crate::buyhud::BuyHud>().and_then(|h| h.root()) {
+            w.commands().entity(root).try_despawn();
+        }
+        w.remove_resource::<BuildHud>();
+        w.remove_resource::<crate::buildcatalog::BuildCatalog>();
+        w.remove_resource::<crate::buildobjects::BuildObjects>();
+    });
 }
 
 #[derive(Resource)]

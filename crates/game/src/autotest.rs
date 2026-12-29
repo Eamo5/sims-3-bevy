@@ -270,8 +270,10 @@ impl Plugin for AutoTestPlugin {
                         });
                     }
                     // BUYTAB=<category>: buy mode open on that tab.
+                    // (Held open, till BUY_CLOSE_AT if that's asked for.)
                     if let Ok(t) = std::env::var("BUYTAB")
                         && time.elapsed_secs() > 6.0
+                        && std::env::var("BUY_CLOSE_AT").ok().and_then(|v| v.parse::<f32>().ok()).is_none_or(|close| time.elapsed_secs() < close)
                     {
                         commands.queue(move |w: &mut World| {
                             let paint = crate::buy::PAINT_TABS.iter().position(|c| c.eq_ignore_ascii_case(&t)).map(|i| crate::buy::CATEGORIES.len() + i);

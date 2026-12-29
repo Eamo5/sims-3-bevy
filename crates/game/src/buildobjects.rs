@@ -22,8 +22,8 @@ pub struct BuildObjectsPlugin;
 
 impl Plugin for BuildObjectsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(crate::PlayMode::Live), spawn.after(crate::buildcatalog::spawn).after(crate::buy::reset_buy_mode))
-            .add_systems(
+        // (Made as Build or Buy is first opened: `buildhud::open_screens`.)
+        app.add_systems(
                 Update,
                 (controls, draw)
                     .chain()
@@ -273,7 +273,7 @@ pub fn showing(buy: &BuyMode) -> bool {
     buy.active && buy.build_look && matches!(buy.category, CONSTRUCTION_TAB | GARDENING_TAB)
 }
 
-fn spawn(mut commands: Commands, hud: Option<Res<crate::buildhud::BuildHud>>, ui: Option<ResMut<UiAssets>>, (mut images, mut fonts): (ResMut<Assets<Image>>, ResMut<Assets<Font>>)) {
+pub(crate) fn spawn(mut commands: Commands, hud: Option<Res<crate::buildhud::BuildHud>>, ui: Option<ResMut<UiAssets>>, (mut images, mut fonts): (ResMut<Assets<Image>>, ResMut<Assets<Font>>)) {
     let (Some(hud), Some(mut ui)) = (hud, ui) else { return };
     let Some(template) = ui.layout("BuildExpandableCatalogGrid").cloned() else { return };
     let mut grids = [Spawned::default(), Spawned::default()];
