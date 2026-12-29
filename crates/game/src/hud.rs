@@ -422,7 +422,7 @@ struct HudButton;
 #[derive(Component)]
 pub struct FpsText;
 
-fn update_fps(time: Res<Time>, mut avg: Local<f32>, mut q: Query<&mut Text, With<FpsText>>, mut logged: Local<f32>) {
+fn update_fps(time: Res<Time>, mut avg: Local<f32>, mut q: Query<&mut Text, With<FpsText>>, (mut logged, mut shown): (Local<f32>, Local<f32>)) {
     // (FPS_LOG=1: the frame rate in the log every few seconds, for comparing runs.)
     if std::env::var("FPS_LOG").is_ok() && time.elapsed_secs() - *logged > 3.0 && *avg > 0.0 {
         *logged = time.elapsed_secs();
@@ -430,8 +430,17 @@ fn update_fps(time: Res<Time>, mut avg: Local<f32>, mut q: Query<&mut Text, With
     }
     let dt = time.delta_secs().max(1e-4);
     *avg = if *avg == 0.0 { dt } else { *avg * 0.95 + dt * 0.05 };
+    // (Four times a second, and only a new number: text written every frame has the whole interface
+    // laid out again every frame.)
+    if time.elapsed_secs() - *shown < 0.25 {
+        return;
+    }
+    *shown = time.elapsed_secs();
     if let Ok(mut t) = q.single_mut() {
-        t.0 = format!("{:.0} fps", 1.0 / *avg);
+        let now = format!("{:.0} fps", 1.0 / *avg);
+        if t.0 != now {
+            t.0 = now;
+        }
     }
 }
 /// UI regions that should swallow world clicks.

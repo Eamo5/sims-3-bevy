@@ -187,8 +187,12 @@ fn place_blueprint(
         let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
         (n.len() >= 3).then(|| (n[0] as usize, Vec2::new(n[1], n[2]), n.get(3).copied().unwrap_or(0.0) as u8))
     });
-    let (Some(gu), Some(b)) = (gu, building.as_deref_mut()) else { return };
     let held = buy.active && buy.tool == Some(BuildTool::Blueprint);
+    // (Only when it's in hand: asking for the building to change marks it changed.)
+    if !held && test_at.is_none() {
+        return;
+    }
+    let (Some(gu), Some(b)) = (gu, building.as_deref_mut()) else { return };
     let (i, origin, turns, click) = match test_at {
         Some((i, at, t)) => {
             if catalog.entries.is_empty() {

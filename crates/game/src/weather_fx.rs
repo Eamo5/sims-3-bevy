@@ -215,16 +215,22 @@ fn precipitation(
         return;
     };
     let Ok(cam) = cams.single() else { return };
-    if let Some(mut m) = mats.get_mut(&p.0) {
-        let missing = building.is_none() && m.extension.precip.shelter_size != Vec4::ZERO;
-        if missing || building.as_ref().is_some_and(|b| b.is_changed()) {
+    // (Asked for to change only when there's something to: a material touched is made ready for the
+    // graphics card again.)
+    let missing = building.is_none() && mats.get(&p.0).is_some_and(|m| m.extension.precip.shelter_size != Vec4::ZERO);
+    let changed = missing || building.as_ref().is_some_and(|b| b.is_changed());
+    let audit = std::env::var_os("PRECIP_SHELTER_TEST").is_some();
+    if (changed || audit)
+        && let Some(mut m) = mats.get_mut(&p.0)
+    {
+        if changed {
             let (image, home, away, sizes) = shelter_map(building.as_deref());
             if let Some(mut existing) = images.get_mut(&m.extension.shelter) { *existing = image; }
             m.extension.precip.home_to_local = home;
             m.extension.precip.away_to_local = away;
             m.extension.precip.shelter_size = sizes;
         }
-        if std::env::var_os("PRECIP_SHELTER_TEST").is_some()
+        if audit
             && let Some(b) = building.as_deref()
             && *verified != Some((b.lot, b.away.as_ref().map(|a| a.lot)))
             && let Some(image) = images.get(&m.extension.shelter)

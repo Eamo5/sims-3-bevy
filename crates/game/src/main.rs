@@ -297,6 +297,13 @@ pub enum PlayMode {
     Live,
 }
 
+/// The window's size (`SIMS3_WINDOW=<width>x<height>`: another, for comparing frame rates).
+fn window_size() -> WindowResolution {
+    let asked = std::env::var("SIMS3_WINDOW").ok().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?))));
+    let (w, h): (u32, u32) = asked.unwrap_or((1600, 900));
+    WindowResolution::new(w.max(320), h.max(180))
+}
+
 fn main() {
     if let Some(g) = s3bake::load_gamedata(&s3bake::default_root()) {
         careers::install_tracks(&g);
@@ -308,7 +315,7 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "The Sims 3 — Bevy Edition".into(),
-                resolution: WindowResolution::new(1600, 900),
+                resolution: window_size(),
                 // (SIMS3_PRESENT=novsync|mailbox|fifo: how frames are shown.)
                 present_mode: match std::env::var("SIMS3_PRESENT").as_deref() {
                     Ok("novsync") => bevy::window::PresentMode::AutoNoVsync,

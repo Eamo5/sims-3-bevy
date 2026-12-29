@@ -120,11 +120,12 @@ fn pond_tool(
         let n: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
         (n.len() >= 2).then(|| (n[0], n[1], n.get(2).copied().unwrap_or(1.0) as u32))
     });
-    let Some(b) = building.as_deref_mut() else { return };
     let holding = buy.active && buy.tool == Some(BuildTool::Sculpt) && buy.sculpt == WATER;
     if !holding && test_at.is_none() {
         return;
     }
+    // (Only now: asking for the building to change marks it changed, and what follows it is redone.)
+    let Some(b) = building.as_deref_mut() else { return };
     let (w, d) = (b.data.width as u16, b.data.depth as u16);
     let point = match test_at {
         Some((x, z, _)) => Some((x.round() as u16, z.round() as u16)),

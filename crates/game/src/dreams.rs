@@ -890,6 +890,9 @@ fn heartbeat(sims: Query<Entity, With<Dreams>>, clock: Res<crate::clock::GameClo
     }
 }
 
+/// How often wishes are looked over with nothing happening (seconds).
+const DREAMS_EVERY: f32 = 0.2;
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn run_dreams(
     mut commands: Commands,
@@ -904,8 +907,15 @@ fn run_dreams(
     mut play: MessageWriter<crate::sound::PlaySound>,
     (world, family, party, date): (Res<crate::loading::CurrentWorld>, Option<Res<crate::family::Genealogy>>, Option<Res<crate::parties::Party>>, Option<Res<crate::dates::Date>>),
     (plants, mut town): (Query<&crate::gardening::GrowingPlant>, Local<Option<(String, Town)>>),
+    (real, mut last): (Res<Time>, Local<f32>),
 ) {
     let Some(gu) = gu else { return };
+    // (When something's happened, else a few times a second: what follows takes in the whole
+    // household and all it owns.)
+    if events.is_empty() && real.elapsed_secs() - *last < DREAMS_EVERY {
+        return;
+    }
+    *last = real.elapsed_secs();
     let gdata = gu.data.clone();
     let data = &gdata.dnp;
     if data.trees.is_empty() {
