@@ -94,6 +94,9 @@ pub struct Portraits {
     /// When each picture is due to be taken again (soon after the first, in case the face was
     /// still loading, then now and then).
     retake: HashMap<Entity, (f32, u32)>,
+    /// Those whose face couldn't be seen when it came to it: when to try again, and how many times
+    /// it's been so.
+    missed: HashMap<Entity, (f32, u32)>,
 }
 
 impl Portraits {
@@ -155,6 +158,33 @@ struct Shot {
     staged: Option<(Transform, Visibility)>,
     /// The frame the camera was pointed.
     aimed: Option<u8>,
+}
+
+/// How far the camera may end up from where it belongs (metres) for a picture to be good, and for
+/// a first one to do till there's a better.
+const STEADY: f32 = 0.22;
+const NEAR_ENOUGH: f32 = 0.5;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Picture {
+    Good,
+    ForNow,
+    Spoilt,
+}
+
+/// How long till another try at someone whose face couldn't be seen (seconds), and how many misses
+/// before a first picture's taken with their head low, whatever they're at.
+const TRY_AGAIN: f32 = 0.5;
+const ENOUGH_MISSES: u32 = 4;
+
+/// How a picture came out, by how far off the camera ended up (none: the face was lost). Someone
+/// who won't keep still shows a little off-centre rather than as an empty frame.
+fn judge(off: Option<f32>, first: bool) -> Picture {
+    match off {
+        Some(d) if d < STEADY => Picture::Good,
+        Some(d) if first && d < NEAR_ENOUGH => Picture::ForNow,
+        _ => Picture::Spoilt,
+    }
 }
 
 /// How far under the world away Sims are photographed.
@@ -245,6 +275,7 @@ fn retake_rebuilt(mut portraits: ResMut<Portraits>, rebuilt: Query<Entity, Chang
     portraits.queue.retain(|e| alive.contains(*e));
     portraits.built.retain(|e, _| alive.contains(*e));
     portraits.retake.retain(|e, _| alive.contains(*e));
+    portraits.missed.retain(|e, _| alive.contains(*e));
     let now = time.elapsed_secs();
     let due: Vec<Entity> = portraits.retake.iter().filter(|(_, (t, _))| now >= *t).map(|(e, _)| *e).collect();
     for e in due {
@@ -339,9 +370,10 @@ fn take_portraits(
                 });
                 let img = portraits.images.contains_key(&e).then(|| portraits.spare(&mut images, e));
                 // (Not mid-crouch: if the head isn't up where it belongs, try again later.)
-                let standing = sims.get(e).ok().map(|(sim, _, tf, _, _)| (sim.age, tf.translation().y));
+                let patient = portraits.retake.contains_key(&e) || portraits.missed.get(&e).is_none_or(|m| m.1 < ENOUGH_MISSES);
+                let standing = sims.get(e).ok().map(|(sim, anim, tf, _, _)| (sim.age, tf.translation().y, anim.pose == Pose::Sit));
                 let aim = aim.filter(|(_, head, _)| match standing {
-                    Some((age, root_y)) => {
+                    Some((age, root_y, sitting)) => {
                         let tall = match age {
                             Age::Baby => 0.0,
                             // (A toddler who can't walk yet crawls, head low.)
@@ -349,18 +381,23 @@ fn take_portraits(
                             Age::Child => 0.95,
                             _ => 1.35,
                         };
-                        head.y - root_y >= tall || shot.staged.is_some() && head.y - root_y >= tall * 0.6
+                        // (Sitting down, they're as well pictured as standing, only lower.)
+                        head.y - root_y >= tall || (sitting || !patient || shot.staged.is_some()) && head.y - root_y >= tall * 0.6
                     }
                     None => false,
                 });
                 if aim.is_none() && img.is_some() {
+                    debug!("portrait of {}: face not to be seen (head and pose {standing:?})", sims.get(e).map_or("?", |s| s.0.first.as_str()));
                     // Back in the queue, and anyone staged goes back.
                     if let Some((tf, vis)) = shot.staged {
                         commands.entity(shot.sim).insert((tf, vis)).remove::<Staged>();
                     }
+                    let misses = portraits.missed.get(&shot.sim).map_or(0, |m| m.1);
+                    portraits.missed.insert(shot.sim, (now + TRY_AGAIN, misses + 1));
                     portraits.queue.push_back(shot.sim);
                     return;
                 }
+                portraits.missed.remove(&shot.sim);
                 match (aim, img) {
                     (Some((little, head, rot)), Some(img)) => {
                         let (eye, face, dist) = eye_for(head, rot, little);
@@ -435,17 +472,20 @@ fn take_portraits(
                     let head = skel.rig.bones.iter().position(|b| b.name == "b__Head__").and_then(|i| joints.get(skel.joints[i]).ok())?.translation();
                     let rot = facing(skel, &joints, head, tf.rotation()).or(sim.age.is_little().then(|| tf.rotation()))?;
                     let (eye, ..) = eye_for(head, rot, sim.age.is_little());
-                    let ok = cam_tf.translation.distance(eye) < 0.22;
-                    if !ok {
-                        debug!("portrait of {} spoilt (camera {:?} from where it belongs): taken again", sim.first, cam_tf.translation - eye);
+                    let off = cam_tf.translation.distance(eye);
+                    if off >= STEADY {
+                        debug!("portrait of {} spoilt ({off:.2} m from where the camera belongs): taken again", sim.first);
                     }
-                    Some(ok)
-                }).or_else(|| pet_target(shot.sim).map(|(eye, ..)| cam_tf.translation.distance(eye) < 0.22)) == Some(true);
+                    Some(off)
+                }).or_else(|| pet_target(shot.sim).map(|(eye, ..)| cam_tf.translation.distance(eye)));
                 let first = !portraits.retake.contains_key(&shot.sim);
                 let before = portraits.retake.get(&shot.sim).map_or(0, |r| r.1);
-                if good {
-                    let taken = before + 1;
-                    portraits.retake.insert(shot.sim, (now + if taken < 2 { 12.0 } else { 240.0 }, taken));
+                let came_out = judge(good, first);
+                if came_out != Picture::Spoilt {
+                    // (One that'll do for now isn't counted: a better one's taken as soon as may be.)
+                    let taken = before + u32::from(came_out == Picture::Good);
+                    let wait = if came_out == Picture::ForNow { 2.0 } else if taken < 2 { 12.0 } else { 240.0 };
+                    portraits.retake.insert(shot.sim, (now + wait, taken));
                     // The finished picture is shown; the old one takes the next.
                     if let (Some(old), Some(new)) = (portraits.images.remove(&shot.sim), portraits.spare.remove(&shot.sim)) {
                         portraits.images.insert(shot.sim, new);
@@ -471,6 +511,10 @@ fn take_portraits(
     // The next Sim ready for their picture (others wait their turn).
     for _ in 0..portraits.queue.len() {
         let Some(e) = portraits.queue.pop_front() else { break };
+        if portraits.missed.get(&e).is_some_and(|m| now < m.0) {
+            portraits.queue.push_back(e);
+            continue;
+        }
         // (A pet: pictured where it is, once it's in view and its coat's had a moment to load.)
         if let Ok((_, _, _, vis)) = pets.get(e) {
             if !vis.get() || now < 6.0 || pet_target(e).is_none() {
@@ -504,6 +548,9 @@ fn take_portraits(
             visited.as_ref().and_then(|v| clear(&v.grid)).or_else(|| grid.as_deref().and_then(clear)).unwrap_or(true)
         };
         if !settled || !room || !(vis.get() && upright || away) {
+            if first && now > 12.0 && (now % 5.0) < time.delta_secs() {
+                debug!("portrait of {} waits: settled {settled}, in view {}, pose {:?}, driving {driving}", sim.first, vis.get(), anim.pose);
+            }
             portraits.queue.push_back(e);
             continue;
         }
@@ -514,5 +561,19 @@ fn take_portraits(
         }
         portraits.busy = Some(Shot { sim: e, frame: 0, aimed_at: 0.0, staged, aimed: None });
         break;
+    }
+}
+
+#[cfg(test)]
+mod judging {
+    use super::*;
+
+    #[test]
+    fn a_first_picture_a_little_off_will_do_for_now() {
+        assert_eq!(judge(Some(0.1), true), Picture::Good);
+        assert_eq!(judge(Some(0.3), true), Picture::ForNow);
+        assert_eq!(judge(Some(0.3), false), Picture::Spoilt, "the old one stays up");
+        assert_eq!(judge(Some(0.9), true), Picture::Spoilt);
+        assert_eq!(judge(None, true), Picture::Spoilt);
     }
 }

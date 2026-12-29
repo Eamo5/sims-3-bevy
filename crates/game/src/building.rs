@@ -3755,6 +3755,8 @@ fn building_visibility(
             Without<crate::treehouse::Climbing>,
             // (A ghost resting in its grave by day: hidden, `ghosts`.)
             Without<crate::ghosts::Resting>,
+            // (Having their portrait taken: shown for it, whichever floor they're on.)
+            Without<crate::portraits::Staged>,
         ),
     >,
 ) {
