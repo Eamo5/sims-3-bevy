@@ -21,7 +21,8 @@ impl Plugin for LayoutPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, (sliders, combos))
             .add_systems(Startup, open_ui.after(crate::load_ui_font)).add_systems(Update, (open_ui_when_baked, set_icons, select_marked.before(button_states), button_states, fill_bars, apply_shades.after(button_states)))
-            .add_systems(Update, scrollbars.before(crate::buyhud::CatalogueControls));
+            .add_systems(Update, scrollbars.before(crate::buyhud::CatalogueControls))
+            .add_systems(PostUpdate, meet_edges.after(bevy::ui::UiSystems::Layout).before(bevy::ui::UiSystems::PostLayout));
     }
 }
 
@@ -263,6 +264,69 @@ pub fn change_node(node: &mut Mut<Node>, change: impl FnOnce(&mut Node)) {
     let mut want = (**node).clone();
     change(&mut want);
     node.set_if_neq(want);
+}
+
+/// Where a window lies along one axis within its parent, and how long it is, with nothing rounded:
+/// from its own distances, where it's placed by them; else as the engine has it (`placed`). So too
+/// if they're more than a pixel apart: it's been scrolled, or moved by hand.
+fn exactly(near: Val, far: Val, length: Val, margins: (Val, Val), parent: f32, scale: f32, placed: (f32, f32)) -> (f32, f32) {
+    let px = |v: Val| if let Val::Px(p) = v { Some(p * scale) } else { None };
+    if margins != (Val::ZERO, Val::ZERO) {
+        return placed;
+    }
+    let found = match (px(near), px(far), px(length)) {
+        (Some(n), _, Some(l)) => (n, l),
+        (Some(n), Some(f), None) => (n, parent - n - f),
+        (None, Some(f), Some(l)) => (parent - f - l, l),
+        _ => return placed,
+    };
+    if (found.0 - placed.0).abs() > 1.0 || (found.1 - placed.1).abs() > 1.0 { placed } else { found }
+}
+
+/// Pieces that meet, made to: the engine rounds each window's place within its parent, so at a
+/// scale of one and a quarter, say, those a few windows deep come out a pixel from where they
+/// belong, and the world shows through between two that touch. Each seen is put on the pixel its
+/// place on the screen comes to.
+#[allow(clippy::type_complexity)]
+fn meet_edges(
+    screen: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    roots: Query<Entity, (With<UiWin>, Without<ChildOf>)>,
+    kids: Query<&Children>,
+    mut nodes: Query<(&Node, &ComputedNode, &mut bevy::ui::UiGlobalTransform, &InheritedVisibility)>,
+    // (Each to see to: its parent's corner as the engine has it, and exactly, and its exact size.)
+    mut left: Local<Vec<(Entity, Vec2, Vec2, Vec2)>>,
+) {
+    let Ok(window) = screen.single() else { return };
+    let whole = Vec2::new(window.physical_width() as f32, window.physical_height() as f32);
+    left.clear();
+    left.extend(roots.iter().map(|e| (e, Vec2::ZERO, Vec2::ZERO, whole)));
+    while let Some((e, up_placed, up_exact, up_size)) = left.pop() {
+        let Ok((node, computed, mut tf, seen)) = nodes.get_mut(e) else { continue };
+        if !seen.get() || computed.size == Vec2::ZERO {
+            continue;
+        }
+        let corner = tf.translation - computed.size * 0.5;
+        let (within, scale) = (corner - up_placed, computed.inverse_scale_factor.recip());
+        let (x, y) = if node.position_type == PositionType::Absolute {
+            (
+                exactly(node.left, node.right, node.width, (node.margin.left, node.margin.right), up_size.x, scale, (within.x, computed.size.x)),
+                exactly(node.top, node.bottom, node.height, (node.margin.top, node.margin.bottom), up_size.y, scale, (within.y, computed.size.y)),
+            )
+        } else {
+            ((within.x, computed.size.x), (within.y, computed.size.y))
+        };
+        let exact = up_exact + Vec2::new(x.0, y.0);
+        let off = exact.round() - corner;
+        if off != Vec2::ZERO {
+            // (The engine puts it back whenever it differs, so this never adds up.)
+            let mut to: bevy::math::Affine2 = **tf;
+            to.translation += off;
+            *tf.bypass_change_detection() = to.into();
+        }
+        if let Ok(c) = kids.get(e) {
+            left.extend(c.iter().map(|k| (k, corner, exact, Vec2::new(x.1, y.1))));
+        }
+    }
 }
 
 /// The node that fills a window this far in from its edges (left, top, right, bottom).
@@ -1222,5 +1286,33 @@ mod tests {
         assert!((bottom + size - 184.0).abs() < 0.001);
         assert_eq!(scroll_geometry(200.0, 16.0, 20, 4, 30.0, 100), (bottom, size, travel));
         assert_eq!(scroll_geometry(20.0, 16.0, 0, 4, 30.0, 0), (16.0, 0.0, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod edges {
+    use super::*;
+
+    const NONE: (Val, Val) = (Val::ZERO, Val::ZERO);
+
+    #[test]
+    fn a_piece_deep_in_windows_goes_on_the_pixel_it_belongs_on() {
+        // (A window 651 along with a piece 346 into it, at a scale of 1.25: the engine rounds each
+        // up, to 814 and 433, a pixel too far.)
+        let window = exactly(Val::Px(651.0), Val::Auto, Val::Px(384.0), NONE, 2000.0, 1.25, (814.0, 480.0));
+        let piece = exactly(Val::Px(346.0), Val::Auto, Val::Px(32.0), NONE, window.1, 1.25, (433.0, 40.0));
+        assert_eq!((window.0 + piece.0).round(), 1246.0);
+    }
+
+    #[test]
+    fn windows_held_by_their_far_edge_or_both_are_found_too() {
+        assert_eq!(exactly(Val::Auto, Val::Px(10.0), Val::Px(30.0), NONE, 500.0, 1.25, (450.0, 38.0)), (450.0, 37.5));
+        assert_eq!(exactly(Val::Px(2.0), Val::Px(2.0), Val::Auto, NONE, 100.0, 1.25, (3.0, 95.0)), (2.5, 95.0));
+    }
+
+    #[test]
+    fn whats_scrolled_or_set_by_margins_stays_where_the_engine_has_it() {
+        assert_eq!(exactly(Val::Px(10.0), Val::Auto, Val::Px(30.0), NONE, 500.0, 1.0, (-40.0, 30.0)), (-40.0, 30.0));
+        assert_eq!(exactly(Val::Px(10.0), Val::Auto, Val::Px(30.0), (Val::Px(4.0), Val::ZERO), 500.0, 1.0, (14.0, 30.0)), (14.0, 30.0));
     }
 }

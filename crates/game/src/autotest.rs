@@ -497,7 +497,42 @@ impl Plugin for AutoTestPlugin {
             .add_systems(PreUpdate, ui_flow.after(bevy::ui::UiSystems::Focus))
             .add_systems(PreUpdate, auto_move_house.after(bevy::ui::UiSystems::Focus).run_if(in_state(crate::PlayMode::ChooseLot)))
             .add_systems(OnEnter(AppState::InGame), showroom)
-            .add_systems(Update, (show_layouts, layout_tree).run_if(in_state(crate::PlayMode::Live)));
+            .add_systems(Update, (show_layouts, layout_tree, edges_at).run_if(in_state(crate::PlayMode::Live)));
+    }
+}
+
+/// UI_EDGE=<x> (tests): fifteen seconds in, every piece of the interface seen with its left or
+/// right edge within two pixels of that column of the screen (as in a screenshot): where it is,
+/// its window's id and its parents', and what it draws. For finding what leaves a line there.
+#[allow(clippy::type_complexity)]
+fn edges_at(
+    time: Res<Time>,
+    mut done: Local<bool>,
+    nodes: Query<(Entity, &ComputedNode, &bevy::ui::UiGlobalTransform, &InheritedVisibility, Option<&ImageNode>, Option<&BackgroundColor>, Option<&BorderColor>)>,
+    (windows, up): (Query<&crate::layout::UiWin>, Query<&ChildOf>),
+) {
+    let Some(x) = std::env::var("UI_EDGE").ok().and_then(|v| v.parse::<f32>().ok()) else { return };
+    if *done || time.elapsed_secs() < 15.0 {
+        return;
+    }
+    *done = true;
+    for (e, node, tf, seen, image, back, border) in &nodes {
+        if !seen.get() || node.size.min_element() <= 0.0 {
+            continue;
+        }
+        let (at, half) = (tf.translation, node.size * 0.5);
+        let (left, right) = (at.x - half.x, at.x + half.x);
+        if (left - x).abs() > 2.0 && (right - x).abs() > 2.0 {
+            continue;
+        }
+        let line: Vec<String> = std::iter::once(e).chain(up.iter_ancestors(e)).map(|p| windows.get(p).map_or("-".into(), |w| format!("{:08x}", w.0))).collect();
+        let draws = match (image, back.filter(|b| b.0.alpha() > 0.0), border.filter(|b| b.left.alpha() > 0.0)) {
+            (Some(i), ..) => format!("picture {:?}", i.image_mode).chars().take(60).collect(),
+            (_, Some(b), _) => format!("colour {:?}", b.0),
+            (_, _, Some(_)) => "a border".to_string(),
+            _ => "nothing itself".to_string(),
+        };
+        info!("edge: x {left:.2} to {right:.2}, y {:.1} to {:.1}, {draws}, in {}", at.y - half.y, at.y + half.y, line.join(" < "));
     }
 }
 
