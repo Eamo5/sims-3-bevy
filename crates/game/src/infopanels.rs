@@ -125,7 +125,8 @@ fn spawn_panels(mut commands: Commands, ui: Option<ResMut<UiAssets>>, (mut image
     let mut spawn = |name: &str| -> Spawned {
         let s = ui.spawn(&mut commands, &mut images, &mut fonts, name).unwrap_or_default();
         if let Some(r) = s.root {
-            commands.entity(r).insert((DespawnOnExit(AppState::InGame), GlobalZIndex(5), Visibility::Hidden));
+            // (Over the tabs' background, whichever of them was made first.)
+            commands.entity(r).insert((DespawnOnExit(AppState::InGame), GlobalZIndex(5), ZIndex(1), Visibility::Hidden));
         }
         s
     };

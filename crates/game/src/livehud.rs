@@ -198,6 +198,10 @@ fn spawn_live_hud(
     let career = spawn("HUDCareerPanel");
     let inventory = spawn("HUDInventoryPanel");
     let queue = spawn("HUDInteractionQueue");
+    // (The info panels over the tabs' background, by more than having been made after it.)
+    for r in [&motives, &skills, &simology, &career, &inventory].into_iter().filter_map(|s| s.root) {
+        commands.entity(r).insert(ZIndex(1));
+    }
     // (Its collection journal works the journal's own button.)
     if let Some(j) = inventory.id(0x0d9b_da80) {
         commands.entity(j).insert(crate::collecting::JournalButton);
