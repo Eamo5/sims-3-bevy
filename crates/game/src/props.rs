@@ -12,7 +12,7 @@ use bevy::tasks::{AsyncComputeTaskPool, Task, block_on, poll_once};
 use crate::{AppState, PlayMode};
 use crate::anim::{ClipLibrary, ClipPlayer};
 use crate::baked::Baked;
-use crate::objects::{AssetCtx, CpuPart, ObjectAssets};
+use crate::objects::{AssetCtx, ObjectAssets, ReadAhead, read_ahead};
 use crate::simbody::Skeleton;
 use s3bake::types::Key;
 
@@ -152,42 +152,20 @@ pub fn prop_actor(suffix: &str) -> bool {
 #[derive(Component, Default)]
 pub struct HeldProps(Vec<(usize, Entity, usize)>, Option<Entity>, HashMap<usize, bool>);
 
-/// A prop's model as read, with the textures no other before it has.
-struct ReadModel {
-    key: Key,
-    parts: Vec<CpuPart>,
-    textures: Vec<(Key, Option<Image>)>,
-}
-
-/// The props' models: being read off the main thread as play begins, then handed over one a frame,
+/// The props' models: being read off the main thread as play begins, then taken in a little a frame,
 /// so that none has to be read as it's first taken in hand.
 #[derive(Resource)]
 enum PropsToReady {
-    Reading(Task<Vec<ReadModel>>),
-    Read(Vec<ReadModel>),
-}
-
-/// The textures some parts are drawn with, in any state, that haven't been `seen`.
-fn new_textures(parts: &[CpuPart], seen: &mut HashSet<Key>) -> Vec<Key> {
-    parts.iter().flat_map(|p| p.tex.into_iter().chain(p.states.iter().map(|s| s.1))).filter(|k| seen.insert(*k)).collect()
+    Reading(Task<ReadAhead>),
+    Read(ReadAhead),
 }
 
 fn read_props(mut commands: Commands, data: Res<Baked>) {
     let baked = data.0.clone();
     let task = AsyncComputeTaskPool::get().spawn(async move {
-        let (mut models, mut textures) = (HashSet::new(), HashSet::new());
-        let mut read = Vec::new();
-        for c in baked.catalog.iter().filter(|c| PROPS.iter().any(|(_, o, ..)| *o == c.instance_name)) {
-            for key in c.models.iter().copied() {
-                if !models.insert(key) {
-                    continue;
-                }
-                let Some(parts) = baked.model(&key).map(crate::objects::cpu_model) else { continue };
-                let textures = new_textures(&parts, &mut textures).into_iter().map(|k| (k, crate::objects::cpu_texture(&baked, k))).collect();
-                read.push(ReadModel { key, parts, textures });
-            }
-        }
-        read
+        let models: HashSet<Key> =
+            baked.catalog.iter().filter(|c| PROPS.iter().any(|(_, o, ..)| *o == c.instance_name)).flat_map(|c| c.models.iter().copied()).collect();
+        read_ahead(&baked, models, [], HashSet::new())
     });
     commands.insert_resource(PropsToReady::Reading(task));
 }
@@ -199,26 +177,18 @@ fn ready_props(
     mut assets: ResMut<ObjectAssets>,
     (mut meshes, mut images, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<Image>>, ResMut<Assets<StandardMaterial>>),
 ) {
-    let read = match &mut *waiting {
+    match &mut *waiting {
         PropsToReady::Reading(task) => {
             if let Some(read) = block_on(poll_once(task)) {
                 *waiting = PropsToReady::Read(read);
             }
-            return;
         }
-        PropsToReady::Read(read) => read,
-    };
-    let Some(m) = read.pop() else {
-        commands.remove_resource::<PropsToReady>();
-        return;
-    };
-    for (k, img) in m.textures {
-        assets.ingest_texture(&mut images, k, img);
-    }
-    // (One taken in hand meanwhile has been made already.)
-    if !assets.has_model(m.key) {
-        let mut ctx = AssetCtx { baked: &data.0, meshes: &mut meshes, images: &mut images, materials: &mut materials };
-        assets.ingest_model(&mut ctx, m.key, m.parts);
+        PropsToReady::Read(read) => {
+            let mut ctx = AssetCtx { baked: &data.0, meshes: &mut meshes, images: &mut images, materials: &mut materials };
+            if assets.take_in(&mut ctx, read) {
+                commands.remove_resource::<PropsToReady>();
+            }
+        }
     }
 }
 
@@ -473,24 +443,3 @@ const SIM_ACTOR: u32 = 0x050C5D67;
 
 /// fnv32("transformBone"): a prop's root in its clips.
 pub(crate) const TRANSFORM_BONE: u32 = 0xCD68F001;
-
-#[cfg(test)]
-mod readying {
-    use super::*;
-
-    #[test]
-    fn a_texture_two_props_share_is_read_once() {
-        let part = |tex: u64, state: u64| CpuPart {
-            mesh: Mesh::new(bevy::mesh::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::RENDER_WORLD),
-            tex: Some((0, 0, tex)),
-            mode: 0,
-            unlit: false,
-            bounds: (Vec3::ZERO, Vec3::ONE),
-            layer: 0,
-            states: vec![(1, (0, 0, state))],
-        };
-        let mut seen = HashSet::new();
-        assert_eq!(new_textures(&[part(1, 2), part(1, 3)], &mut seen), vec![(0, 0, 1), (0, 0, 2), (0, 0, 3)]);
-        assert_eq!(new_textures(&[part(2, 4)], &mut seen), vec![(0, 0, 4)]);
-    }
-}

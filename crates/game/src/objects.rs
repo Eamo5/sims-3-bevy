@@ -1,7 +1,7 @@
 //! Bevy meshes and materials for objects, built from the baked cache (pre-decoded meshes and
 //! GPU-compressed DDS textures), with caching.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{CompressedImageFormats, ImageAddressMode, ImageFormat, ImageSampler, ImageSamplerDescriptor, ImageType};
@@ -146,7 +146,56 @@ pub fn cpu_model(model: BakedModel) -> Vec<CpuPart> {
         .collect()
 }
 
+/// Models, and the textures they and other things are drawn with, read off the main thread: taken
+/// in a little at a time (`ObjectAssets::take_in`), so none has to be read as it's first drawn.
+#[derive(Default)]
+pub struct ReadAhead {
+    models: Vec<(Key, Vec<CpuPart>)>,
+    textures: Vec<(Key, Option<Image>)>,
+}
+
+/// How long's spent a frame taking in what's been read.
+pub const TAKING_IN: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// Reads these models and textures, but for the textures `seen` already (any thread).
+pub fn read_ahead(baked: &BakedData, models: impl IntoIterator<Item = Key>, textures: impl IntoIterator<Item = Key>, mut seen: HashSet<Key>) -> ReadAhead {
+    let mut wanted: Vec<Key> = textures.into_iter().filter(|k| seen.insert(*k)).collect();
+    let models: Vec<(Key, Vec<CpuPart>)> = models.into_iter().map(|k| (k, baked.model(&k).map(cpu_model).unwrap_or_default())).collect();
+    for (_, parts) in &models {
+        wanted.extend(new_textures(parts, &mut seen));
+    }
+    ReadAhead { models, textures: wanted.into_iter().map(|k| (k, cpu_texture(baked, k))).collect() }
+}
+
+/// The textures some parts are drawn with, in any state, that haven't been `seen`.
+fn new_textures(parts: &[CpuPart], seen: &mut HashSet<Key>) -> Vec<Key> {
+    parts.iter().flat_map(|p| p.tex.into_iter().chain(p.states.iter().map(|s| s.1))).filter(|k| seen.insert(*k)).collect()
+}
+
 impl ObjectAssets {
+    /// The textures asked for so far.
+    pub fn seen_textures(&self) -> HashSet<Key> {
+        self.textures.keys().copied().collect()
+    }
+
+    /// Takes in what's been read, for as long as there is this frame: whether that's all of it.
+    pub fn take_in(&mut self, ctx: &mut AssetCtx, read: &mut ReadAhead) -> bool {
+        let began = std::time::Instant::now();
+        while began.elapsed() < TAKING_IN {
+            if let Some((k, img)) = read.textures.pop() {
+                self.ingest_texture(ctx.images, k, img);
+            } else if let Some((k, parts)) = read.models.pop() {
+                // (One wanted meanwhile has been made already.)
+                if !self.has_model(k) {
+                    self.ingest_model(ctx, k, parts);
+                }
+            } else {
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn texture(&mut self, ctx: &mut AssetCtx, key: Key) -> Option<Handle<Image>> {
         if let Some(h) = self.textures.get(&key) {
             return h.clone();
@@ -492,4 +541,25 @@ pub fn parts_bounds(parts: &[ModelPart]) -> Option<(Vec3, Vec3)> {
     let mut it = parts.iter();
     let first = it.next()?;
     Some(it.fold(first.bounds, |(a, b), p| (a.min(p.bounds.0), b.max(p.bounds.1))))
+}
+
+#[cfg(test)]
+mod reading_ahead {
+    use super::*;
+
+    #[test]
+    fn a_texture_two_models_share_is_read_once() {
+        let part = |tex: u64, state: u64| CpuPart {
+            mesh: Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD),
+            tex: Some((0, 0, tex)),
+            mode: 0,
+            unlit: false,
+            bounds: (Vec3::ZERO, Vec3::ONE),
+            layer: 0,
+            states: vec![(1, (0, 0, state))],
+        };
+        let mut seen = HashSet::new();
+        assert_eq!(new_textures(&[part(1, 2), part(1, 3)], &mut seen), vec![(0, 0, 1), (0, 0, 2), (0, 0, 3)]);
+        assert_eq!(new_textures(&[part(2, 4)], &mut seen), vec![(0, 0, 4)]);
+    }
 }

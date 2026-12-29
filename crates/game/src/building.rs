@@ -3819,6 +3819,8 @@ fn building_visibility(
 /// painted ground and its roofs), as the game does around the camera.
 #[derive(Resource, Default)]
 pub struct NearbyLots {
+    /// The next to be shown, while what it's drawn with is being read.
+    coming: Option<(usize, Coming)>,
     spawned: HashMap<usize, Entity>,
 }
 
@@ -4028,6 +4030,23 @@ pub fn dormant_building(world: &crate::loading::WorldInfo, lot: usize, game: &cr
     Some(b)
 }
 
+/// How far a lot to be shown has got: what it's drawn with being read, then taken in.
+enum Coming {
+    Reading(bevy::tasks::Task<crate::objects::ReadAhead>),
+    Read(crate::objects::ReadAhead),
+}
+
+/// The models a lot's furniture, fences and stairs are drawn with, and the textures of its
+/// coverings and its furniture's designs, each once.
+fn lot_assets(baked: &crate::baked::BakedData, b: &LotBuildingBaked) -> (HashSet<Key>, HashSet<Key>) {
+    let placed = || b.objects.iter().filter(|o| !o.script.contains("Spawner") && !o.script.contains("Stairs"));
+    let stairs = b.stairs.iter().flat_map(|s| [s.flight, s.start, s.side].into_iter().chain(s.rails.iter().flat_map(|r| [r.rail, r.start, r.post]))).flatten();
+    let furniture = placed().filter_map(|o| baked.catalog_entry(&o.objd)).flat_map(|c| c.models.iter().copied());
+    let models = furniture.chain(b.fences.iter().map(|f| f.model)).chain(stairs).collect();
+    let textures = b.covers.iter().copied().chain(placed().filter_map(|o| o.design)).collect();
+    (models, textures)
+}
+
 fn stream_nearby_lots(
     mut commands: Commands,
     mut nearby: ResMut<NearbyLots>,
@@ -4067,6 +4086,7 @@ fn stream_nearby_lots(
     }
     // Bring in the nearest lot not yet shown (one per frame).
     if zoomed_in && nearby.spawned.len() < most {
+        let coming = nearby.coming.as_ref().map(|c| c.0);
         // (The households played before's homes too, as they left them: on an empty lot, what
         // they built.)
         let next = world
@@ -4078,16 +4098,47 @@ fn stream_nearby_lots(
             .filter(|i| *i < world.data.lots.len() && Some(*i) != active_lot && Some(*i) != visited_lot && !nearby.spawned.contains_key(i))
             .map(|i| (i, lot_center(i).xz().distance(cam.focus.xz())))
             .filter(|(_, d)| *d < near_in)
-            .min_by(|a, b| a.1.total_cmp(&b.1));
+            // (One being read is seen through while it's in range, whichever's nearest by then.)
+            .min_by(|a, b| (Some(a.0) != coming).cmp(&(Some(b.0) != coming)).then(a.1.total_cmp(&b.1)));
         if let Some((i, _)) = next {
-            let root = commands.spawn((Transform::IDENTITY, Visibility::default(), DespawnOnExit(AppState::InGame))).id();
             let mut ctx = AssetCtx { baked: &data.0, meshes: &mut meshes, images: &mut images, materials: &mut mats };
-            let script = |k: Key| data.0.catalog.iter().find(|c| c.objd == k).map(|c| c.script.clone()).unwrap_or_default();
-            let left = dormant.0.iter().find(|d| d.lot_index == i && !d.homeless).and_then(|d| dormant_building(&world.data, i, d, script));
-            if let Some(b) = left.as_ref().or(world.data.buildings.get(&i)) {
-                spawn_building(&mut commands, &mut assets, &mut ctx, &catalog, b, &world.data.lots[i], Some(root), false);
+            let script = |k: Key| data.0.catalog_entry(&k).map(|c| c.script.clone()).unwrap_or_default();
+            let left = || dormant.0.iter().find(|d| d.lot_index == i && !d.homeless).and_then(|d| dormant_building(&world.data, i, d, script));
+            // What it's drawn with is read off the main thread first, its imposter standing till then.
+            let ready = match nearby.coming.take().filter(|c| c.0 == i) {
+                None => {
+                    let left = left();
+                    let (mut models, mut textures) = left.as_ref().or(world.data.buildings.get(&i)).map(|b| lot_assets(&data.0, b)).unwrap_or_default();
+                    models.retain(|k| !assets.has_model(*k));
+                    textures.retain(|k| assets.cached_texture(*k).is_none());
+                    let none = models.is_empty() && textures.is_empty();
+                    if !none {
+                        let (baked, seen) = (data.0.clone(), assets.seen_textures());
+                        let task = bevy::tasks::AsyncComputeTaskPool::get().spawn(async move { crate::objects::read_ahead(&baked, models, textures, seen) });
+                        nearby.coming = Some((i, Coming::Reading(task)));
+                    }
+                    none
+                }
+                Some((_, Coming::Reading(mut task))) => {
+                    let read = bevy::tasks::block_on(bevy::tasks::poll_once(&mut task));
+                    nearby.coming = Some((i, read.map_or_else(|| Coming::Reading(task), Coming::Read)));
+                    false
+                }
+                Some((_, Coming::Read(mut read))) => {
+                    let all = assets.take_in(&mut ctx, &mut read);
+                    if !all {
+                        nearby.coming = Some((i, Coming::Read(read)));
+                    }
+                    all
+                }
+            };
+            if ready {
+                let root = commands.spawn((Transform::IDENTITY, Visibility::default(), DespawnOnExit(AppState::InGame))).id();
+                if let Some(b) = left().as_ref().or(world.data.buildings.get(&i)) {
+                    spawn_building(&mut commands, &mut assets, &mut ctx, &catalog, b, &world.data.lots[i], Some(root), false);
+                }
+                nearby.spawned.insert(i, root);
             }
-            nearby.spawned.insert(i, root);
         }
     }
     // Imposter layers: detailed lots keep their roofs (the active house loses its roof when
