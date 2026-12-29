@@ -3,7 +3,7 @@
 //! under a light that only the studio camera sees. Pictures are taken when first asked for and
 //! again whenever the Sim's body is rebuilt (new clothes, a birthday).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::camera::RenderTarget;
 use bevy::camera::visibility::RenderLayers;
@@ -97,6 +97,8 @@ pub struct Portraits {
     /// Those whose face couldn't be seen when it came to it: when to try again, and how many times
     /// it's been so.
     missed: HashMap<Entity, (f32, u32)>,
+    /// Those with a picture to show (a first one's taken wherever they are; the next can wait).
+    pictured: HashSet<Entity>,
 }
 
 impl Portraits {
@@ -276,6 +278,7 @@ fn retake_rebuilt(mut portraits: ResMut<Portraits>, rebuilt: Query<Entity, Chang
     portraits.built.retain(|e, _| alive.contains(*e));
     portraits.retake.retain(|e, _| alive.contains(*e));
     portraits.missed.retain(|e, _| alive.contains(*e));
+    portraits.pictured.retain(|e| alive.contains(*e));
     let now = time.elapsed_secs();
     let due: Vec<Entity> = portraits.retake.iter().filter(|(_, (t, _))| now >= *t).map(|(e, _)| *e).collect();
     for e in due {
@@ -370,7 +373,7 @@ fn take_portraits(
                 });
                 let img = portraits.images.contains_key(&e).then(|| portraits.spare(&mut images, e));
                 // (Not mid-crouch: if the head isn't up where it belongs, try again later.)
-                let patient = portraits.retake.contains_key(&e) || portraits.missed.get(&e).is_none_or(|m| m.1 < ENOUGH_MISSES);
+                let patient = portraits.pictured.contains(&e) || portraits.missed.get(&e).is_none_or(|m| m.1 < ENOUGH_MISSES);
                 let standing = sims.get(e).ok().map(|(sim, anim, tf, _, _)| (sim.age, tf.translation().y, anim.pose == Pose::Sit));
                 let aim = aim.filter(|(_, head, _)| match standing {
                     Some((age, root_y, sitting)) => {
@@ -432,6 +435,7 @@ fn take_portraits(
             Some(_) if shot.staged.is_none() && sims.get(shot.sim).is_ok_and(|s| !s.4.get()) => {
                 camera.is_active = false;
                 into_studio(&mut commands, &children, &parts, &pet_parts, shot.sim, is_pet, false);
+                debug!("portrait of {}: gone out of view", sims.get(shot.sim).map_or("?", |s| s.0.first.as_str()));
                 let taken = portraits.retake.get(&shot.sim).map_or(0, |r| r.1);
                 portraits.retake.insert(shot.sim, (now + 2.0, taken));
                 done = true;
@@ -478,11 +482,12 @@ fn take_portraits(
                     }
                     Some(off)
                 }).or_else(|| pet_target(shot.sim).map(|(eye, ..)| cam_tf.translation.distance(eye)));
-                let first = !portraits.retake.contains_key(&shot.sim);
+                let first = !portraits.pictured.contains(&shot.sim);
                 let before = portraits.retake.get(&shot.sim).map_or(0, |r| r.1);
                 let came_out = judge(good, first);
                 debug!("portrait of {}: {came_out:?}, {} more waiting", sims.get(shot.sim).map_or("a pet", |s| s.0.first.as_str()), portraits.queue.len());
                 if came_out != Picture::Spoilt {
+                    portraits.pictured.insert(shot.sim);
                     // (One that'll do for now isn't counted: a better one's taken as soon as may be.)
                     let taken = before + u32::from(came_out == Picture::Good);
                     let wait = if came_out == Picture::ForNow { 2.0 } else if taken < 2 { 12.0 } else { 240.0 };
@@ -535,7 +540,7 @@ fn take_portraits(
         // (Someone on their way to a community lot is pictured when they get there.)
         // The studio render layer already isolates visible Sims from the world.
         // Only an away Sim needs staging; moving a visible Sim interrupts live play.
-        let first = portraits.retake.get(&e).is_none();
+        let first = !portraits.pictured.contains(&e);
         let away = first && !vis.get() && !driving;
         // (Retakes in view wait for them to stand still: the camera can't keep up with a Sim
         // on the move, least of all at speed.)
