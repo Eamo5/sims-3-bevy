@@ -481,6 +481,7 @@ fn take_portraits(
                 let first = !portraits.retake.contains_key(&shot.sim);
                 let before = portraits.retake.get(&shot.sim).map_or(0, |r| r.1);
                 let came_out = judge(good, first);
+                debug!("portrait of {}: {came_out:?}, {} more waiting", sims.get(shot.sim).map_or("a pet", |s| s.0.first.as_str()), portraits.queue.len());
                 if came_out != Picture::Spoilt {
                     // (One that'll do for now isn't counted: a better one's taken as soon as may be.)
                     let taken = before + u32::from(came_out == Picture::Good);

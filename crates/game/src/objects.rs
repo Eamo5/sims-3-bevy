@@ -168,6 +168,11 @@ impl ObjectAssets {
         }
     }
 
+    /// Whether a model's been made already.
+    pub fn has_model(&self, key: Key) -> bool {
+        self.models.contains_key(&key)
+    }
+
     pub fn ingest_model(&mut self, ctx: &mut AssetCtx, key: Key, cpu: Vec<CpuPart>) -> Vec<ModelPart> {
         self.ingest_skinned(ctx, key, key, cpu)
     }
