@@ -44,6 +44,8 @@ pub struct BakedData {
     pub clips: Option<PackReader>,
     /// Names of the baked clips (for picking variants).
     pub clip_names: Vec<String>,
+    /// Where each is in `clip_names`, by its name in lower case.
+    clip_index: HashMap<String, usize>,
     /// Models with moving parts: their rigs and skinning (by MODL key).
     pub skins: Option<PackReader>,
 }
@@ -93,6 +95,7 @@ impl BakedData {
         let outfit_pack = PackReader::open(&g.join("outfits.pack")).ok();
         let clips = PackReader::open(&g.join("clips.pack")).ok();
         let clip_names: Vec<String> = s3bake::read_value(&g.join("clip_names.bin")).unwrap_or_default();
+        let clip_index = index_names(&clip_names);
         let skins = PackReader::open(&g.join("skins.pack")).ok();
         Ok(Self {
             root,
@@ -112,6 +115,7 @@ impl BakedData {
             outfit_pack,
             clips,
             clip_names,
+            clip_index,
             face_bones,
             hats,
             eye_colors,
@@ -152,6 +156,11 @@ impl BakedData {
         self.catalog_index.get(objd).map(|&i| &self.catalog[i])
     }
 
+    /// The baked clip of this name, whatever its case, as it's spelt.
+    pub fn clip_named(&self, name: &str) -> Option<&String> {
+        self.clip_index.get(&name.to_ascii_lowercase()).map(|&i| &self.clip_names[i])
+    }
+
     /// Decodes a baked animation clip.
     pub fn clip(&self, name: &str) -> Option<Arc<Clip>> {
         let bytes: Vec<u8> = self.clips.as_ref()?.get(&s3bake::clips::clip_key(name))?;
@@ -164,6 +173,29 @@ impl BakedData {
     }
 }
 
+/// Where each name is, by itself in lower case (the first of any that differ only in case).
+fn index_names(names: &[String]) -> HashMap<String, usize> {
+    let mut index = HashMap::with_capacity(names.len());
+    for (i, n) in names.iter().enumerate() {
+        index.entry(n.to_ascii_lowercase()).or_insert(i);
+    }
+    index
+}
+
 /// The opened cache, shared by gameplay systems.
 #[derive(Resource, Clone)]
 pub struct Baked(pub Arc<BakedData>);
+
+#[cfg(test)]
+mod names {
+    use super::*;
+
+    #[test]
+    fn names_are_found_whatever_their_case_the_first_winning() {
+        let names = ["Walk_x", "sit_x", "walk_X"].map(String::from);
+        let index = index_names(&names);
+        assert_eq!(index.get("walk_x"), Some(&0));
+        assert_eq!(index.get("sit_x"), Some(&1));
+        assert_eq!(index.get("run_x"), None);
+    }
+}

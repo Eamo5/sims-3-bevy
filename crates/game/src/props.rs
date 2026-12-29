@@ -209,7 +209,7 @@ fn hold_props(
                         let general = stem.replace("_standing", "").replace("_seated", "");
                         [format!("{stem}_{actor}"), format!("{general}_{actor}")]
                             .iter()
-                            .find_map(|name| data.0.clip_names.iter().find(|n| n.eq_ignore_ascii_case(name)))
+                            .find_map(|name| data.0.clip_named(name))
                             .map(|n| (i, n.clone()))
                     })
                     .collect()

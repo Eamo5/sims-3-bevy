@@ -224,7 +224,7 @@ impl PetSocial {
         }
         // (Talked to: the Sim's reaction for its size; the pet sits to listen, a horse stands.)
         if self.clip == "talkToPets" {
-            let has = |n: &str| data.0.clip_names.iter().any(|c| c.eq_ignore_ascii_case(n));
+            let has = |n: &str| data.0.clip_named(n).is_some();
             let name = match side {
                 'x' => {
                     let size = match kind {
@@ -255,7 +255,7 @@ impl PetSocial {
             }
             n
         };
-        let has = |n: &str| data.0.clip_names.iter().any(|c| c.eq_ignore_ascii_case(n));
+        let has = |n: &str| data.0.clip_named(n).is_some();
         let name = [if child { Some('c') } else { None }, Some('a')].into_iter().flatten().flat_map(names).find(|n| has(n))?;
         Some(intern(name))
     }
@@ -281,7 +281,7 @@ impl PetSocial {
 pub fn social_clip(data: &Baked, child: bool, kind: &str, clip: &str, side: char) -> Option<&'static str> {
     // (Most are the pack's socials; a few are named for themselves: `a2ah_cleanHooves_accept`.)
     let want = |who: char| [format!("{who}2{kind}_soc_neutral_{clip}_{side}"), format!("{who}2{kind}_{clip}_{side}")];
-    let has = |n: &str| data.0.clip_names.iter().any(|c| c.eq_ignore_ascii_case(n));
+    let has = |n: &str| data.0.clip_named(n).is_some();
     let name = [if child { Some('c') } else { None }, Some('a')].into_iter().flatten().flat_map(want).find(|n| has(n))?;
     Some(intern(name))
 }
@@ -289,7 +289,7 @@ pub fn social_clip(data: &Baked, child: bool, kind: &str, clip: &str, side: char
 /// The pet's half of a Sim's clip of a pair (`a2ad_brush_loop_x`: `…_y`), if the game has it.
 fn partner_clip(data: &Baked, sim_clip: &str) -> Option<&'static str> {
     let y = format!("{}_y", sim_clip.strip_suffix("_x")?);
-    let has = data.0.clip_names.iter().any(|c| c.eq_ignore_ascii_case(&y));
+    let has = data.0.clip_named(&y).is_some();
     has.then(|| intern(y))
 }
 

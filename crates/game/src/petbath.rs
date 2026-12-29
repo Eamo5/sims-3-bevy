@@ -265,7 +265,7 @@ fn bathe(
     let hours = delta.0 / 60.0;
     let now = clock.minutes;
     let mut rng = rand::rng();
-    let has = |n: &str| data.0.clip_names.iter().any(|c| c.eq_ignore_ascii_case(n));
+    let has = |n: &str| data.0.clip_named(n).is_some();
     for (e, sim, mut queue, mut stf, mut motives, session) in &mut sims {
         let running = queue.0.front().and_then(|a| match a.kind {
             ActionKind::BathePet { pet, tub, .. } if matches!(a.phase, Phase::Running(_)) && !a.cancel => Some((pet, tub)),

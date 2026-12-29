@@ -202,7 +202,7 @@ fn laps(
     let hours = delta.0 / 60.0;
     let now = clock.minutes;
     let mut rng = rand::rng();
-    let has = |n: &str| data.0.clip_names.iter().any(|c| c.eq_ignore_ascii_case(n));
+    let has = |n: &str| data.0.clip_named(n).is_some();
     for (e, pet, mut lap, mut tf, mut anim, mut pm, bonds, walking) in &mut pets {
         let Ok((sim, q, stf, mut sm, clip_now)) = sims.get_mut(lap.sim) else {
             commands.entity(e).remove::<(OnLap, PetBusy)>();

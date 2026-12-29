@@ -514,7 +514,7 @@ fn held_pose(data: &Baked, name: &str) -> Option<String> {
     let l = name.to_ascii_lowercase();
     // (A grown-up's or a child's clip at the tub.)
     let bathing = l.get(1..).is_some_and(|r| r.starts_with("2o_bathtub_")) && !["repair", "clean", "upgrade"].iter().any(|n| l.contains(n));
-    bathing.then(|| data.0.clip_names.iter().find(|n| n.eq_ignore_ascii_case("a2o_bathtub_waterUpPose_bathtub")).cloned()).flatten()
+    bathing.then(|| data.0.clip_named("a2o_bathtub_waterUpPose_bathtub").cloned()).flatten()
 }
 
 /// While a Sim plays a clip at an object with moving parts, the object plays its half of it

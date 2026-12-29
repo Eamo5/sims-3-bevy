@@ -412,7 +412,7 @@ fn snake_moves(
         let Ok(mut vis) = snakes.get_mut(s) else { continue };
         let stem = player.name.strip_suffix("_x").unwrap_or(&player.name);
         let half = format!("{stem}_snake");
-        let has = data.0.clip_names.iter().any(|n| n.eq_ignore_ascii_case(&half));
+        let has = data.0.clip_named(&half).is_some();
         let shown = c.out && has;
         vis.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
         if shown {

@@ -199,7 +199,7 @@ fn graze(
             anim.play(crate::pets::idle_clip(k, false, &mut rng));
             continue;
         }
-        let rounds: Vec<String> = (1..=3).map(|i| clip(&format!("loop{i}"))).filter(|c| data.0.clip_names.iter().any(|n| n.eq_ignore_ascii_case(c))).collect();
+        let rounds: Vec<String> = (1..=3).map(|i| clip(&format!("loop{i}"))).filter(|c| data.0.clip_named(c).is_some()).collect();
         let next = if now - since >= EAT_MINUTES || rounds.is_empty() {
             g.stopping = true;
             clip("stop")

@@ -336,7 +336,7 @@ fn sim_code(sim: &Sim) -> Option<&'static str> {
 /// them: most the pack's socials (`<pet>2<them>_soc_neutral_<stem>_x`, `_y`), a few named for
 /// themselves; a bark or hiss has no other side, a growl's only a grown Sim's scolding.
 fn clips(data: &Baked, kind: &str, them: &str, how: Greet, part: &str) -> Option<(&'static str, Option<&'static str>)> {
-    let has = |n: &str| data.0.clip_names.iter().any(|c| c.eq_ignore_ascii_case(n));
+    let has = |n: &str| data.0.clip_named(n).is_some();
     let stem = how.stem();
     let pair = |base: String| (format!("{base}_x"), Some(format!("{base}_y")));
     let (x, y) = match how {

@@ -48,7 +48,7 @@ impl ClipLibrary {
             let matches = |p: &str| -> Vec<String> {
                 // A prefix naming a clip exactly means just that clip (`a_male_walk`, not
                 // `a_male_walk_stop_trip`).
-                if let Some(exact) = data.0.clip_names.iter().find(|n| n.eq_ignore_ascii_case(p)) {
+                if let Some(exact) = data.0.clip_named(p) {
                     return vec![exact.clone()];
                 }
                 // (Never a prop's own clip, `…_guitar`.)

@@ -196,7 +196,7 @@ fn toddler_rides(
         };
         let stem = part.stem();
         let (x, y) = (format!("{stem}_x"), format!("{stem}_y"));
-        if !data.0.clip_names.iter().any(|n| n.eq_ignore_ascii_case(&x)) {
+        if data.0.clip_named(&x).is_none() {
             warn!("spring riders: no {x}");
             q.0.pop_front();
             continue;

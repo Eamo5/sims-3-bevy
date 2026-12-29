@@ -154,7 +154,7 @@ fn carry_steps(
     let hours = delta.0 / 60.0;
     let now = clock.minutes;
     let mut rng = rand::rng();
-    let has = |n: &str| data.0.clip_names.iter().any(|c| c.eq_ignore_ascii_case(n));
+    let has = |n: &str| data.0.clip_named(n).is_some();
     for (e, sim, mut queue, stf, mut motives, step, holding) in &mut sims {
         let running = queue.0.front().filter(|a| matches!(a.phase, Phase::Running(_)) && !a.cancel).and_then(|a| match a.kind {
             ActionKind::PickUpPet { pet, .. } => Some((pet, What::PickUp)),
@@ -274,7 +274,7 @@ fn held_idles(
         }
         let idle = clip(sim.age, &p.kind, "pickedUp_idle", 'y');
         let noise = clip(sim.age, &p.kind, if barks(&p.kind) { "pickedUp_bark" } else { "pickedUp_meow" }, 'y');
-        if call && rng.random_bool(0.5) && data.0.clip_names.iter().any(|n| n.eq_ignore_ascii_case(&noise)) {
+        if call && rng.random_bool(0.5) && data.0.clip_named(&noise).is_some() {
             anim.replay(noise);
         } else if anim.clip != noise || anim.time() > 2.5 {
             anim.play(idle);
