@@ -2050,8 +2050,10 @@ installation is unreachable.
   rest run up and panic, and one awake calls the police. An officer in uniform arrives in the
   cruiser, fights him unless he's beaten already, and cuffs him with the game's animation; the
   loot goes back where it was, with a §500 reward if it was one of the household who beat him.
-  Should he beat the officer, he's away with it (`--do Burglar`, `BURGLAR_CAM=<distance>`,
-  `BURGLAR_FIGHT=win|lose`, tests).
+  Should he beat the officer, he's away with it. Anyone he beats leaves him be for the night, and
+  the frightened don't run after him once he's making off (`--do Burglar`, `BURGLAR_AFTER=<seconds>`,
+  `BURGLAR_CAM=<distance>`, `BURGLAR_FIGHT=win|lose`, `BURGLAR_STEAL=<minutes>`,
+  `BURGLAR_POLICE=<minutes>`, tests).
 - **Who wins a fight** (any Fight, a burglar's too) is the game's `DecideWinnerOfFight`: a martial
   artist beats anyone who isn't, a Loser loses, a Body Builder wins; else it's even, tipped 8% for
   each level of Athletic between them, 40% by a Brave, Evil or Mean-Spirited fighter, and 25% for

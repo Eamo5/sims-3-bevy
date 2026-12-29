@@ -47,6 +47,8 @@ pub struct Break {
     fight: Option<(Entity, f64)>,
     /// One of the household beat him.
     beaten_by_us: bool,
+    /// Those he's beaten: they've had enough for tonight.
+    lost: Vec<Entity>,
     /// Force a break-in tonight (tests).
     pub force: bool,
 }
@@ -105,6 +107,12 @@ pub struct Burglar {
     alarm: Vec3,
 }
 
+/// Whether someone still has him to face: a fighter till he's dealt with or away, the frightened
+/// only till he makes off (they don't run after him), and nobody he's beaten already.
+fn faces_him(stage: Stage, fights: bool, lost: bool) -> bool {
+    !lost && stage.at_large() && (fights || stage != Stage::Leaving)
+}
+
 /// Loot the police got back, to put back where it was.
 #[derive(Resource)]
 struct Recovered(s3bake::Key, Transform, bool);
@@ -142,6 +150,16 @@ const REWARD: i64 = 500;
 
 const REACT: &str = "React to Burglar";
 const PANIC: &[&str] = &["a_fire_panic_loop1_x", "a_fire_panic_loop2_x"];
+
+/// How long a theft takes (`BURGLAR_STEAL=<minutes>`, tests).
+fn steal_minutes() -> f64 {
+    std::env::var("BURGLAR_STEAL").ok().and_then(|v| v.parse().ok()).unwrap_or(STEAL_MINUTES)
+}
+
+/// How long the police take (`BURGLAR_POLICE=<minutes>`, tests).
+fn response_minutes() -> f64 {
+    std::env::var("BURGLAR_POLICE").ok().and_then(|v| v.parse().ok()).unwrap_or(RESPONSE_MINUTES)
+}
 
 fn panic_clip() -> ActionClip {
     ActionClip::new(Some("a_fire_panic_start_x"), PANIC)
@@ -218,6 +236,7 @@ fn break_in(
     b.seen = None;
     b.fight = None;
     b.beaten_by_us = false;
+    b.lost.clear();
     // (The game's own sting and words for it, and time back to normal.)
     play.write(crate::sound::PlaySound::ui("sting_burglar_arrive").with_volume(0.7));
     if clock.speed > 1 {
@@ -325,7 +344,7 @@ fn burglar(
             bur.stage = Stage::Stealing;
             bur.since = clock.minutes;
         }
-        Stage::Stealing if clock.minutes - bur.since > STEAL_MINUTES => {
+        Stage::Stealing if clock.minutes - bur.since > steal_minutes() => {
             if let Some(t) = bur.target.take()
                 && let Ok((obj, otf, bought)) = loot.get(t)
             {
@@ -406,11 +425,17 @@ fn defend(
     for (e, sim, mut tf, floor, mut q, d, path, clip) in &mut sims {
         let fighting = b.fight.is_some_and(|(w, _)| w == e);
         let apart = tf.translation.distance(btf.translation);
-        let told = q.0.iter().any(|a| !a.autonomous && !a.cancel && a.label != REACT);
+        // (Sleep they were sent to isn't something to be kept at: the Brave get up for him.)
+        let sleeping = crate::disturb::asleep(&q);
+        let told = q.0.iter().enumerate().any(|(i, a)| !a.autonomous && !a.cancel && a.label != REACT && !(i == 0 && sleeping));
+        let lost = b.lost.contains(&e);
         let Some(mut d) = d else {
             // (Cowards faint: `traitacts`.)
             let brave = sim.traits.contains(&Trait::Brave) && !matches!(sim.age, Age::Child);
-            if !bur.stage.at_large() || apart > NOTICED || sim.age.is_little() || sim.traits.contains(&Trait::Coward) || told || (crate::disturb::asleep(&q) && !brave) || crate::traitacts::fainting(&q) {
+            if brave && bur.is_changed() {
+                debug!("burglar: {} is {apart:.0} m off (asleep {sleeping}, told {told})", sim.first);
+            }
+            if !faces_him(bur.stage, brave, lost) || apart > NOTICED || sim.age.is_little() || sim.traits.contains(&Trait::Coward) || told || (sleeping && !brave) || crate::traitacts::fainting(&q) {
                 continue;
             }
             for a in q.0.iter_mut() {
@@ -425,7 +450,7 @@ fn defend(
         if fighting {
             continue;
         }
-        if told || !bur.stage.at_large() || !q.0.iter().any(|a| a.label == REACT && !a.cancel) {
+        if told || !faces_him(bur.stage, d.fights, lost) || !q.0.iter().any(|a| a.label == REACT && !a.cancel) {
             calm(&mut commands, e, &mut q, clip);
             continue;
         }
@@ -523,6 +548,7 @@ fn fought(w: &mut World) {
         }
         return;
     }
+    w.resource_mut::<Break>().lost.push(who);
     // (He makes off with what he has; an officer beaten gives up.)
     let from = w.get::<Transform>(be).map_or(Vec2::ZERO, |t| t.translation.xz());
     let exit = w.get_resource::<crate::interact::LotExit>().map(|x| x.0);
@@ -561,6 +587,7 @@ fn recover(
     let Some(r) = recovered else { return };
     commands.remove_resource::<Recovered>();
     let Recovered(objd, tf, bought) = *r;
+    let had = removed.0.len();
     let mut ctx = crate::objects::AssetCtx { baked: &data.0, meshes: &mut meshes, images: &mut images, materials: &mut mats };
     if let Some(o) = crate::home::spawn_game_object_rot(&mut commands, &mut assets, &mut ctx, &catalog, objd, tf.translation, tf.rotation) {
         if bought {
@@ -569,6 +596,7 @@ fn recover(
             removed.0.remove(i);
         }
     }
+    info!("burglar: the loot's back at {} (bought {bought}, {} of the lot's things gone, {had} before)", tf.translation, removed.0.len());
     if let Some(g) = grid.as_mut() {
         g.dirty = true;
     }
@@ -607,7 +635,7 @@ fn police(
             b.called = None;
             return;
         }
-        if clock.minutes < called + RESPONSE_MINUTES {
+        if clock.minutes < called + response_minutes() {
             return;
         }
         let mut rng = rand::rng();
@@ -705,8 +733,13 @@ fn police(
     }
 }
 
-/// `BURGLAR_CAM=<distance>` (tests): the camera after the burglar as he comes.
-fn watch_him(came: Query<Entity, Added<Burglar>>, mut cams: Query<&mut crate::camera::SimsCamera>) {
+/// `BURGLAR_AFTER=<seconds>` (tests): he comes that long in. `BURGLAR_CAM=<distance>`: the camera
+/// after him as he comes.
+fn watch_him(came: Query<Entity, Added<Burglar>>, mut cams: Query<&mut crate::camera::SimsCamera>, time: Res<Time>, mut b: ResMut<Break>, mut cued: Local<bool>) {
+    if !*cued && std::env::var("BURGLAR_AFTER").ok().and_then(|v| v.parse::<f32>().ok()).is_some_and(|s| time.elapsed_secs() > s) {
+        *cued = true;
+        b.force = true;
+    }
     let Some(d) = std::env::var("BURGLAR_CAM").ok().and_then(|v| v.parse::<f32>().ok()) else { return };
     if let (Some(e), Ok(mut cam)) = (came.iter().next(), cams.single_mut()) {
         cam.follow(e);
@@ -732,6 +765,14 @@ mod tests {
         for s in [Stage::Fighting, Stage::Beaten, Stage::Caught] {
             assert!(!s.at_large(), "{s:?}");
         }
+    }
+
+    #[test]
+    fn one_hes_beaten_leaves_him_be_and_the_frightened_dont_chase_him() {
+        assert!(faces_him(Stage::Stealing, true, false) && faces_him(Stage::Leaving, true, false));
+        assert!(!faces_him(Stage::Leaving, true, true), "beaten once is enough");
+        assert!(faces_him(Stage::Freaking, false, false) && !faces_him(Stage::Leaving, false, false));
+        assert!(!faces_him(Stage::Beaten, true, false));
     }
 
     #[test]
