@@ -153,12 +153,6 @@ pub(crate) fn advance_clock(time: Res<Time>, mut clock: ResMut<GameClock>, mut d
     delta.0 = dt;
 }
 
-/// The sun's height (-1..1, 0 at the horizon): up at 6:00, highest at 13:00, down at 20:00, as
-/// the game's summer days.
-pub fn sun_elevation(h: f32) -> f32 {
-    sun_elevation_in(h, 6.0, 20.0)
-}
-
 /// The sun's height with sunrise and sunset at these hours (the seasons move them).
 pub fn sun_elevation_in(h: f32, rise: f32, set: f32) -> f32 {
     let h = h.rem_euclid(24.0);

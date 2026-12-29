@@ -210,11 +210,6 @@ pub static ACTS: [VenueAct; 36] = [
     v(SCIENCE, EVERY_DAY, a("Donate Insects to Science", 15.0, 0, SELLING, 0.0, 24.0), Effect::DonateInsects),
 ];
 
-/// The grocery's "Shop" (its visit's activity, for `shop` to know a shopper by).
-pub fn shop_activity() -> Option<&'static Activity> {
-    ACTS.iter().find(|a| a.effect == Effect::Shop).map(|a| &a.activity)
-}
-
 /// The show on at the theatre on a day (the game's: Friday to Sunday, 15 in a hundred each a
 /// concert, a play, a symphony, the rest a movie; other nights a movie): the index of its act.
 pub fn tonights_show(day: u32) -> usize {

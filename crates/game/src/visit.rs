@@ -12,7 +12,7 @@ use crate::clock::GameClock;
 use crate::interact::Notifications;
 use crate::loading::{Catalog, CurrentWorld, WorldInfo};
 use crate::nav::{Floor, NavGrid, Obstacle};
-use crate::objects::{AssetCtx, ObjectAssets, spawn_parts};
+use crate::objects::{AssetCtx, ObjectAssets};
 use crate::rabbitholes::{Activity, AtRabbitHole};
 use crate::sim::{Selected, Sim};
 use crate::{AppState, PlayMode};

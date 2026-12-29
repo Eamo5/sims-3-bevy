@@ -17,7 +17,7 @@ use crate::baked::Baked;
 use crate::interact::{Action, ActionKind, ActionQueue, CHAIR_EAT, GameObject, Notifications, ObjectKind, Special, UsedBy};
 use crate::loading::Catalog;
 use crate::objects::{AssetCtx, ObjectAssets};
-use crate::sim::{Age, HouseholdMember, Sim};
+use crate::sim::{HouseholdMember, Sim};
 
 pub struct MealsPlugin;
 
@@ -1673,7 +1673,7 @@ mod tests {
     fn post_meal_cleanup_respects_traits_chance_and_player_commands() {
         let mut world = World::new();
         let plate = world.spawn_empty().id();
-        let mut sim = crate::sim::random_sim(&mut rand::rng(), "Test", Some(false), Age::Adult);
+        let mut sim = crate::sim::random_sim(&mut rand::rng(), "Test", Some(false), crate::sim::Age::Adult);
         sim.traits.clear();
         let mut queue = ActionQueue::default();
         queue_cleanup(&sim, &mut queue, plate, 0.5);

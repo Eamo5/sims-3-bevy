@@ -324,7 +324,7 @@ fn burglar(
         }
     }
     let arrived = path.is_none_or(|p| p.done);
-    let mut off = |commands: &mut Commands, bur: &mut Burglar, from: Vec2| {
+    let off = |commands: &mut Commands, bur: &mut Burglar, from: Vec2| {
         commands.entity(me).remove::<ActionClip>();
         if let Some(wp) = crate::nav::plan_route(&grid, None, from, 1, exit.0, 1) {
             commands.entity(me).insert(PathFollow::new(wp).with_style(WalkStyle::Run));

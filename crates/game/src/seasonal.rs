@@ -249,8 +249,3 @@ fn leaf_piles(
         break;
     }
 }
-
-/// Whether this is something made of snow or leaves (no buying or selling it).
-pub fn seasonal_object(o: &GameObject) -> bool {
-    matches!(o.kind, crate::interact::ObjectKind::Snowman | crate::interact::ObjectKind::SnowAngel | crate::interact::ObjectKind::LeafPile)
-}

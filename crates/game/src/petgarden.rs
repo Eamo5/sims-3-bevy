@@ -11,7 +11,6 @@ use rand::Rng;
 
 use crate::baked::Baked;
 use crate::gardening::GrowingPlant;
-use crate::interact::{GameObject, ObjectKind};
 use crate::pets::{HomePet, Pet, PetAnim, PetBusy};
 
 pub struct PetGardenPlugin;

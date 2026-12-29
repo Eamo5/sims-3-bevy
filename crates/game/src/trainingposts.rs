@@ -308,17 +308,6 @@ fn acquire(first: Entity, posts: &[(Entity, Vec2, bool)], taken: &HashSet<Entity
     std::iter::once(first).chain(v.into_iter().map(|x| x.0)).take(MAX_POSTS).collect()
 }
 
-/// Who trains on each post now.
-fn trainees(training: impl Iterator<Item = (Entity, Vec<Entity>)>) -> HashMap<Entity, Entity> {
-    let mut m = HashMap::new();
-    for (horse, posts) in training {
-        for p in posts {
-            m.insert(p, horse);
-        }
-    }
-    m
-}
-
 /// A session's end: a horse of Racing 5 or more a Pumped Pony for it (`AddTrainForRacingTime`).
 fn session_over(commands: &mut Commands, horse: Entity, racing: u32, now: f64) {
     if racing >= PUMPED_LEVEL {

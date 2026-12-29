@@ -596,7 +596,7 @@ fn autonomy(
         return;
     }
     let mut rng = rand::rng();
-    for (e, sim, mut q, m, tf) in &mut sims {
+    for (_, sim, mut q, m, tf) in &mut sims {
         if !q.0.is_empty() || !matches!(sim.age, Age::Child | Age::Teen) || m.0[crate::sim::FUN] > 40.0 || !rng.random_bool(0.5) {
             continue;
         }

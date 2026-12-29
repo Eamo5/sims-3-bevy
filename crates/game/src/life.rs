@@ -1259,10 +1259,6 @@ impl MoodletKind {
         }
     }
 
-    fn from_needs(self) -> bool {
-        self.def().hours == 0.0
-    }
-
     /// The game's buff for this moodlet (its icon), and whether it is the same moodlet (so
     /// its name and description apply) rather than a near match.
     pub fn buff(self) -> (&'static str, bool) {
@@ -1876,7 +1872,4 @@ pub fn moodlet_label(m: &Moodlet) -> String {
     let d = m.kind.def();
     if m.value >= 0 { format!("{} +{}", d.name, m.value) } else { format!("{} {}", d.name, m.value) }
 }
-
-pub fn moodlet_is_need(m: &Moodlet) -> bool {
-    m.kind.from_needs()
-}
+

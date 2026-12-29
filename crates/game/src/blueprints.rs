@@ -121,7 +121,7 @@ pub fn plan(b: &s3bake::LotBuildingBaked, bp: &s3bake::gamedata::BlueprintInfo, 
     let mut sim = b.clone();
     let mut ops = Vec::new();
     let at = |v: [f32; 2]| (origin + turn(Vec2::from(v), turns)).round();
-    let mut push = |sim: &mut s3bake::LotBuildingBaked, ops: &mut Vec<PaintOp>, op: PaintOp| {
+    let push = |sim: &mut s3bake::LotBuildingBaked, ops: &mut Vec<PaintOp>, op: PaintOp| {
         crate::building::apply_paint(sim, &op);
         ops.push(op);
     };

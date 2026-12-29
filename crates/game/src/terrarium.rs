@@ -94,16 +94,6 @@ fn kinds(mut commands: Commands, q: Query<(Entity, &GameObject), Without<Terrari
     }
 }
 
-/// The clips' word for a kind (`o_minorPet_…_turtle`).
-fn clip_word(kind: &str) -> &'static str {
-    match kind {
-        "Snakes" => "snake",
-        "Lizards" => "lizard",
-        "Rodents" => "rodent",
-        _ => "turtle",
-    }
-}
-
 /// The species a terrarium of a kind can be stocked with, cheapest first.
 pub fn stockable<'a>(ui: &'a crate::icons::GameUi, kind: &str) -> Vec<&'a s3bake::gamedata::MinorPetInfo> {
     // (A bird cage takes the small birds and the large.)
@@ -507,11 +497,6 @@ pub fn info(p: &TerrariumPet, ui: &crate::icons::GameUi, now: f64) -> String {
         format!("It is {hunger}; its dish has {} of {FOOD_SERVINGS} servings.{talks} {}", p.food, if days < 1.0 { "It is very old." } else { "" })
     };
     format!("{name} ({}, worth §{})\n{}\n{how}", i.map_or("", |i| i.rarity.as_str()), p.worth, i.map_or("", |i| i.desc.as_str()))
-}
-
-/// The Sim's side of feeding (the pack's own clip), and its kind's watching clip.
-pub fn watch_clip(kind: &str) -> String {
-    format!("a2o_terrarium_watch_comeCloser_{}", clip_word(kind))
 }
 
 #[cfg(test)]

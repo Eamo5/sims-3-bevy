@@ -3263,7 +3263,7 @@ pub fn interactions_for(kind: ObjectKind) -> &'static [InteractionDef] {
 // ---------------------------------------------------------------------------------------------
 // Socials
 
-pub use crate::social::{SOCIALS, SocialEffect};
+pub use crate::social::SocialEffect;
 use crate::social::RelStatus;
 
 // ---------------------------------------------------------------------------------------------
