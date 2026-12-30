@@ -33,7 +33,9 @@ impl ClipLibrary {
         if let Some(c) = self.cache.get(name) {
             return c.clone();
         }
+        let began = std::time::Instant::now();
         let clip = data.0.clip(name);
+        debug!("clip {name} read in {:.2} ms", began.elapsed().as_secs_f32() * 1000.0);
         if clip.is_none() {
             warn!("animation clip {name} not found");
         }

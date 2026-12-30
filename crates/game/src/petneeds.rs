@@ -744,8 +744,7 @@ fn act(
             PetDo::Go => done = true,
             PetDo::Play(toy_e, toy) => {
                 use crate::pettoys::Toy;
-                let names = &data.0.clip_names;
-                let has = |n: &str| names.iter().any(|c| c.eq_ignore_ascii_case(n));
+                let has = |n: &str| data.0.clip_named(n).is_some();
                 let k = pet.kind.as_str();
                 let (start, rounds, end) = toy.parts(k);
                 let rounds: Vec<String> = rounds.into_iter().filter(|r| has(r)).collect();
@@ -848,7 +847,7 @@ fn act(
                     anim.replay(n.clone());
                     // (Its clips' moves from where the set began.)
                     st.base.get_or_insert((tf.translation, tf.rotation));
-                    st.half = crate::pettoys::half_of(names, &n);
+                    st.half = crate::pettoys::half_of(&data.0.clip_names, &n);
                     st.ending = end.as_deref() == Some(n.as_str());
                     st.clip = n;
                 }
