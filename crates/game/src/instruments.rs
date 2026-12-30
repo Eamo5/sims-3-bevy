@@ -93,7 +93,7 @@ pub struct InstrumentMusic {
 struct MusicAudio(Entity);
 
 /// What a Sim's playing: the instrument, and whether performing (the song's index).
-fn playing(queue: &ActionQueue, objects: &Query<(&GameObject, &GlobalTransform)>) -> Option<(Entity, &'static str, &'static str, Option<Option<u16>>)> {
+fn playing(queue: &ActionQueue, serenading: Option<&crate::serenade::Serenading>, objects: &Query<(&GameObject, &GlobalTransform)>) -> Option<(Entity, &'static str, &'static str, Option<Option<u16>>)> {
     let a = queue.0.front()?;
     let ActionKind::Object { target, def } = a.kind else { return None };
     if a.cancel || !matches!(a.phase, Phase::Running(_)) {
@@ -105,7 +105,9 @@ fn playing(queue: &ActionQueue, objects: &Query<(&GameObject, &GlobalTransform)>
     let prefix = prefix(o.kind)?;
     match d.special {
         Special::Perform => Some((target, prefix, skill, Some(a.song_choice))),
-        Special::None | Special::PlayForTips => Some((target, prefix, skill, None)),
+        // (A serenade: warming up till they've come, then the song.)
+        Special::Serenade if serenading.is_some_and(|s| s.song_on()) => Some((target, prefix, skill, Some(a.song_choice))),
+        Special::None | Special::PlayForTips | Special::Serenade => Some((target, prefix, skill, None)),
         _ => None,
     }
 }
@@ -121,7 +123,7 @@ fn instrument_music(
     mut sources: ResMut<Assets<AudioSource>>,
     settings: Res<crate::options::Settings>,
     ui: Option<Res<crate::icons::GameUi>>,
-    mut players: Query<(Entity, &Sim, &mut ActionQueue, &Skills, Option<&mut InstrumentMusic>)>,
+    mut players: Query<(Entity, &Sim, &mut ActionQueue, &Skills, Option<&mut InstrumentMusic>, Option<&crate::serenade::Serenading>)>,
     objects: Query<(&GameObject, &GlobalTransform)>,
     mut audio: Query<(&MusicAudio, Option<&mut AudioSink>)>,
     cams: Query<&SimsCamera>,
@@ -130,8 +132,8 @@ fn instrument_music(
     let cam = cams.single().ok();
     let level_gain = settings.gain(crate::options::Channel::Effects);
     let mut rng = rand::rng();
-    for (me, sim, mut queue, skills, music) in &mut players {
-        let now_playing = playing(&queue, &objects);
+    for (me, sim, mut queue, skills, music, serenading) in &mut players {
+        let now_playing = playing(&queue, serenading, &objects);
         let Some((instrument, prefix, skill, perform)) = now_playing else {
             if let Some(m) = music {
                 if let Some(a) = m.audio {
@@ -173,7 +175,9 @@ fn instrument_music(
                         if let Some(a) = queue.0.front_mut() {
                             a.completed = true;
                         }
-                        did.write(crate::journal::Did::count(me, crate::journal::Stat::CompositionsPerformed, 1.0));
+                        if serenading.is_none() {
+                            did.write(crate::journal::Did::count(me, crate::journal::Stat::CompositionsPerformed, 1.0));
+                        }
                         m.ends = None;
                     }
                     if let Some(Ok((_, Some(mut sink)))) = m.audio.map(|a| audio.get_mut(a)) {

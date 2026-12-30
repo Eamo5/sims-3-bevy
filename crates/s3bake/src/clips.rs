@@ -787,6 +787,8 @@ pub const CLIP_PREFIXES: &[&str] = &[
     "a2o_guitar_tip_x",
     "a_Neutral_groove_idle_x",
     "c2o_guitar_tip_x",
+    // (Being serenaded.)
+    "a2o_guitar_serenade_",
     "a2o_treadmill_jog",
     // (Chess: sat down to it, the moves from either side, won, lost, the board cleared and set.)
     "a2o_chessTable_",

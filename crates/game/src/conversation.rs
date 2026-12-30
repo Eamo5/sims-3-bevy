@@ -84,6 +84,11 @@ impl Stc {
             .or_else(|| stcs.iter().find(|s| s.commodity == "Friendly" && s.min <= 0.0))
     }
 
+    /// Whether it's a flirtation (the game's `IsRomantic`).
+    pub fn is_romantic(&self) -> bool {
+        self.commodity == Commodity::Amorous && self.value > 0.0
+    }
+
     /// The context's name, as the game shows it ("OK", "Very Friendly", "Flirty").
     pub fn name(&self) -> &'static str {
         self.row().map_or("OK", |r| r.name.as_str())

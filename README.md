@@ -2215,6 +2215,15 @@ installation is unreachable.
   journal counts the compositions known (as the game reckons it, master tracks over and
   above) and performed. Skill descriptions read as the game words them for women ("found
   her muse").
+- **Serenades**, as the game's `BandInstrument.Serenade`: on a guitar, piano, keyboard, drum kit
+  or laser harp, someone who knows a composition can "Serenade..." anyone on the same lot
+  they've a romance with, or are flirting with just now. They're called over (waited for an
+  hour at most, the player warming up meanwhile) and stand before the player to "Listen to
+  Gunther's Song"; the game's own "Guitar Serenade" social, judged by its rules, decides how it
+  goes down. Taken well, one of the songs the player knows is played through to them; not, they
+  turn it down and it's over. Either way it tells on the conversation and their liking, a
+  partner who sees it may mind, and a wish to serenade someone can come true. `SERENADE=1|cold`
+  has the selected Sim serenade a romance, or one who can't stand them just now (tests).
 - **Brushing teeth** at a sink (the game's brushTeeth animation, toothbrush in hand) leaves the
   game's *Minty Breath* moodlet for four hours, as its `Sink.BrushTeeth` does. A *Sponge Bath*
   there (teens and up, the sponge in hand) washes them till they're clean, the game's 400

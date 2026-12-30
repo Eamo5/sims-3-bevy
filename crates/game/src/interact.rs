@@ -1503,6 +1503,8 @@ pub enum Special {
     WatchChess,
     /// Play an instrument for tips (outdoors, or on a community lot: see `tips`).
     PlayForTips,
+    /// Serenade someone with a song known on an instrument (see `serenade`).
+    Serenade,
     /// Watch someone play an instrument.
     WatchMusic,
     /// Dancing to someone playing (`tips`).
@@ -2197,10 +2199,14 @@ const fn for_tips(play: InteractionDef) -> InteractionDef {
 const fn perform(play: InteractionDef) -> InteractionDef {
     InteractionDef { special: Special::Perform, autonomous: false, minutes: 240.0, per_hour: [0.0, 0.0, play.per_hour[2], 0.0, 0.0, 10.0], ..play }
 }
-static PIANO: [InteractionDef; 5] = [PLAY_PIANO, for_tips(PLAY_PIANO), WATCH_MUSIC, perform(PLAY_PIANO), DANCE_MUSIC];
-static KEYBOARD: [InteractionDef; 5] = [PLAY_KEYBOARD, for_tips(PLAY_KEYBOARD), WATCH_MUSIC, perform(PLAY_KEYBOARD), DANCE_MUSIC];
-static DRUMS: [InteractionDef; 5] = [PLAY_DRUMS, for_tips(PLAY_DRUMS), WATCH_MUSIC, perform(PLAY_DRUMS), DANCE_MUSIC];
-static LASER_HARP: [InteractionDef; 5] = [PLAY_LASER_HARP, for_tips(PLAY_LASER_HARP), WATCH_MUSIC, perform(PLAY_LASER_HARP), DANCE_MUSIC];
+/// (The game's `Serenade`: till the song's over, Social 25 an hour.)
+const fn serenade(play: InteractionDef) -> InteractionDef {
+    InteractionDef { special: Special::Serenade, autonomous: false, minutes: 300.0, per_hour: [0.0, 0.0, 0.0, 25.0, 0.0, 0.0], ..play }
+}
+static PIANO: [InteractionDef; 6] = [PLAY_PIANO, for_tips(PLAY_PIANO), WATCH_MUSIC, perform(PLAY_PIANO), DANCE_MUSIC, serenade(PLAY_PIANO)];
+static KEYBOARD: [InteractionDef; 6] = [PLAY_KEYBOARD, for_tips(PLAY_KEYBOARD), WATCH_MUSIC, perform(PLAY_KEYBOARD), DANCE_MUSIC, serenade(PLAY_KEYBOARD)];
+static DRUMS: [InteractionDef; 6] = [PLAY_DRUMS, for_tips(PLAY_DRUMS), WATCH_MUSIC, perform(PLAY_DRUMS), DANCE_MUSIC, serenade(PLAY_DRUMS)];
+static LASER_HARP: [InteractionDef; 6] = [PLAY_LASER_HARP, for_tips(PLAY_LASER_HARP), WATCH_MUSIC, perform(PLAY_LASER_HARP), DANCE_MUSIC, serenade(PLAY_LASER_HARP)];
 static VIDEOGAME: [InteractionDef; 1] = [def("Play Video Games", 60.0, [0.0, 0.0, -3.0, 0.0, 0.0, 70.0], Pose::Use)];
 static SPRINKLER: [InteractionDef; 3] = [
     InteractionDef { autonomous: false, special: Special::SprinklerOn, ..def("Turn On", 2.0, N, Pose::Use) },
@@ -2302,7 +2308,7 @@ static EASEL: [InteractionDef; 1] = [InteractionDef {
     special: Special::SellPainting,
     ..def("Paint", 90.0, [0.0, 0.0, -3.0, 0.0, 0.0, 40.0], Pose::Use)
 }];
-static GUITAR: [InteractionDef; 5] = [PLAY_GUITAR, for_tips(PLAY_GUITAR), WATCH_MUSIC, perform(PLAY_GUITAR), DANCE_MUSIC];
+static GUITAR: [InteractionDef; 6] = [PLAY_GUITAR, for_tips(PLAY_GUITAR), WATCH_MUSIC, perform(PLAY_GUITAR), DANCE_MUSIC, serenade(PLAY_GUITAR)];
 static TREADMILL: [InteractionDef; 1] = [InteractionDef {
     autonomous: false,
     skill: Some("Athletic"),
@@ -3498,6 +3504,8 @@ pub struct Action {
     pub recipe_choice: Option<usize>,
     /// The composition chosen to perform (an index into the game data's `compositions`).
     pub song_choice: Option<u16>,
+    /// Who a serenade's to; for the one listening, who from (`serenade`).
+    pub serenade: Option<Entity>,
     /// The recipe's made for one (to eat themselves: "Have Dinner"), not everyone.
     pub for_one: bool,
     /// Where the Sim came up to the object (a hot tub got into from a side, a chair at a table
@@ -3522,7 +3530,7 @@ pub struct Action {
 
 impl Action {
     pub fn new(label: impl Into<String>, kind: ActionKind, autonomous: bool) -> Self {
-        Self { label: label.into(), kind, phase: Phase::Start, autonomous, cancel: false, completed: false, novel_genre: None, outfit_choice: None, canvas_choice: None, channel_choice: None, book_choice: None, fish_choice: None, recipe_choice: None, song_choice: None, for_one: false, approach: None, social_outcome: None, seated: false, jog: false, chat_with: None, donation: None, swim_to: None, ending: None }
+        Self { label: label.into(), kind, phase: Phase::Start, autonomous, cancel: false, completed: false, novel_genre: None, outfit_choice: None, canvas_choice: None, channel_choice: None, book_choice: None, fish_choice: None, recipe_choice: None, song_choice: None, serenade: None, for_one: false, approach: None, social_outcome: None, seated: false, jog: false, chat_with: None, donation: None, swim_to: None, ending: None }
     }
 }
 
@@ -5426,7 +5434,7 @@ pub(crate) fn run_actions(
                                     let burn = if crate::wishes::has(wishes, "FastMetabolism") { 1.25 } else { 1.0 };
                                     commands.entity(me).queue_silenced(move |mut e: EntityWorldMut| crate::aging::reshape(&mut e, -0.03 * h * burn, 0.05 * h));
                                 }
-                                if let Some(sk) = d.skill {
+                                if let Some(sk) = d.skill.filter(|_| d.special != Special::Serenade) {
                                     let computer_chess = if obj.kind == ObjectKind::Computer && d.name == "Play Chess" && sim.traits.contains(&crate::life::Trait::ComputerWhiz) { 1.1 } else { 1.0 };
                                     let rate = crate::life::skill_rate(&sim.traits, sk) * crate::wishes::reward_skill_rate(wishes) * mood_learning * computer_chess;
                                     let points = if d.special == Special::Perform { PERFORM_POINTS } else { practice_points(d.name) };
@@ -5444,7 +5452,8 @@ pub(crate) fn run_actions(
                                         });
                                     }
                                 }
-                                let full = d.until_full.is_some_and(|m| motives.0[m] >= 98.0);
+                                // (A serenade's heard out.)
+                                let full = action.serenade.is_none() && d.until_full.is_some_and(|m| motives.0[m] >= 98.0);
                                 // (A painting takes as long as its canvas.)
                                 let minutes = match d.special {
                                     Special::SellPainting => crate::paintings::painting_minutes(crate::paintings::canvas(plan, skills.level("Painting")), journals.get(me).ok()),
@@ -5467,7 +5476,7 @@ pub(crate) fn run_actions(
                                 };
                                 let complete = if d.special == Special::WriteNovel {
                                     action.completed
-                                } else if d.special == Special::Perform {
+                                } else if matches!(d.special, Special::Perform | Special::Serenade) {
                                     // (Till the song's played through.)
                                     action.completed || elapsed >= minutes
                                 } else if cuddles.get(me).is_ok_and(|c| c.accepted) {
@@ -5608,6 +5617,7 @@ pub(crate) fn run_actions(
                                         | Special::WatchMusic
                                         | Special::DanceToMusic
                                         | Special::Perform
+                                        | Special::Serenade
                                         | Special::Daydream
                                         | Special::GrabDrink
                                         | Special::HighChairSit

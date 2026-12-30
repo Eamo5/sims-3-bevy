@@ -1308,7 +1308,8 @@ fn world_click(
         Res<ButtonInput<KeyCode>>,
         Option<Res<PieFor>>,
     ),
-    (building, opp_q, front_doors, mess): (
+    (listeners, building, opp_q, front_doors, mess): (
+        crate::serenade::Listeners,
         Option<Res<crate::building::ActiveBuilding>>,
         (
             Option<Res<crate::icons::GameUi>>,
@@ -2535,6 +2536,19 @@ fn world_click(
                     if !list.is_empty() {
                         options.push((format!("{}... ›", crate::instruments::PERFORM), submenu_kind(pie.submenus.len())));
                         pie.submenus.push((crate::instruments::PERFORM.to_string(), list));
+                    }
+                    continue;
+                }
+                // (Someone they've a romance with here, to play a song they know to.)
+                if d.special == Special::Serenade {
+                    let (Some(ui), Some(sk), Ok((_, skills, _))) = (opp_q.0.as_ref(), d.skill, writers.get(actor)) else { continue };
+                    if music.playing.contains_key(&t) || crate::instruments::known(&ui.data, sk, skills.level(sk), &actor_sim.traits, actor_sim.id).is_empty() {
+                        continue;
+                    }
+                    let list: Vec<(String, ActionKind)> = listeners.of(actor, rels).into_iter().map(|(_, name)| (name, ActionKind::Object { target: t, def: i })).collect();
+                    if !list.is_empty() {
+                        options.push((format!("{}... ›", crate::serenade::SERENADE), submenu_kind(pie.submenus.len())));
+                        pie.submenus.push((crate::serenade::SERENADE.to_string(), list));
                     }
                     continue;
                 }
@@ -3881,6 +3895,11 @@ fn pie_buttons(
         if song_choice.is_some() {
             label = format!("{} {label}", crate::instruments::PERFORMING);
         }
+        // (Who's to be serenaded.)
+        let serenade = (title == crate::serenade::SERENADE).then(|| people.iter().find(|(_, s, _)| s.full_name() == label).map(|(e, ..)| e)).flatten();
+        if serenade.is_some() {
+            label = crate::serenade::SERENADE.to_string();
+        }
         // (The channel chosen from "Change to...".)
         let channel_choice = (title == CHANGE_CHANNEL).then(|| crate::tvchannels::CHANNELS.iter().position(|c| c.name == label)).flatten().map(|c| c as u8);
         if channel_choice.is_some() {
@@ -3993,6 +4012,7 @@ fn pie_buttons(
         action.swim_to = swim_to;
         action.recipe_choice = recipe_choice;
         action.song_choice = song_choice;
+        action.serenade = serenade;
         action.for_one = for_one;
         // (Sat near each other, a talk had where they sit: before what they sat down to, which
         // carries on after.)

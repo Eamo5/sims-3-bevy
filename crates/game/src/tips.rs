@@ -211,6 +211,7 @@ fn performances(
     objects: Query<(Entity, &GameObject, &Transform, Has<crate::visit::LotObject>), Without<Sim>>,
     building: Option<Res<crate::building::ActiveBuilding>>,
     jars: Query<&TipsOut>,
+    serenaded: Query<(), With<crate::serenade::Listening>>,
     mut household: Option<ResMut<crate::interact::Household>>,
     mut notes: ResMut<Notifications>,
 ) {
@@ -281,7 +282,8 @@ fn performances(
             w.next_test += TIP_TEST_MINUTES;
             w.will_tip = rng.random_bool(tip_chance(level, &sim.traits));
         }
-        if now < w.song_ends {
+        // (Being serenaded, they listen as `serenade` has them.)
+        if serenaded.contains(me) || now < w.song_ends {
             continue;
         }
         // A song's over: applauded (or not), and the tip, if they meant to give one.

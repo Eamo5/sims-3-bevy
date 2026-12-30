@@ -321,6 +321,8 @@ pub enum SocialEffect {
     /// A career celebrity's autograph signed for a fan (the game's "Sign Autograph":
     /// `careercelebs`).
     SignAutograph,
+    /// A song played to someone (`serenade`): judged as a social, never offered as one.
+    Serenade,
 }
 
 /// The game's words for peek-a-boo (`PlayPeekAboo`), and its clips (`PeekAboo`'s `c2p_` pair:
@@ -617,7 +619,7 @@ const fn occult(o: crate::sim::Occult, def: SocialDef) -> SocialDef {
 use crate::sim::Occult as O;
 
 use SocialCat::*;
-pub static SOCIALS: [SocialDef; 65] = [
+pub static SOCIALS: [SocialDef; 66] = [
     SocialDef { autonomous: true, ..sd("Chat", Friendly, 25.0, 110.0, 10.0, 8.0, 0.0) },
     SocialDef { effect: SocialEffect::Greet, ..sd("Greet", Friendly, 3.0, 80.0, 5.0, 4.0, 0.0) },
     SocialDef { effect: SocialEffect::HelpHomework, ..sd("Help with Homework", Friendly, 40.0, 60.0, -10.0, 5.0, 0.0) },
@@ -689,6 +691,7 @@ pub static SOCIALS: [SocialDef; 65] = [
     occult(O::Werewolf, sd("Practice Fighting", Funny, 15.0, 90.0, 90.0, 6.0, 0.0)),
     occult(O::Witch, sd("Cast Charm Spell", Friendly, 8.0, 80.0, 40.0, 15.0, 4.0)),
     occult(O::Witch, sd("Cast Curse", Mean, 8.0, 20.0, 30.0, -15.0, -5.0)),
+    SocialDef { effect: SocialEffect::Serenade, ..sd(crate::serenade::SOCIAL_KEY, Romantic, 8.0, 25.0, 0.0, 2.0, 0.0) },
 ];
 
 /// How far apart the two Sims stand for a social: a few metres to play catch, else close
@@ -1114,6 +1117,9 @@ pub fn seated_ok(def: &SocialDef) -> bool {
 }
 
 pub fn available(def: &SocialDef, rel: &Relationship, actor: &Sim, target: &Sim, target_in_household: bool, kin: bool, side: [Side; 2]) -> bool {
+    if def.effect == SocialEffect::Serenade {
+        return false;
+    }
     // (Romance as far along as it asks, where the game's menus don't say: theirs go by the
     // conversation and the relationship.)
     let governed = crate::conversation::governed(def);
